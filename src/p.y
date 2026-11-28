@@ -3663,7 +3663,7 @@ void yywarning(const char *s, ...) {
 /*
  * Argument error routine. Reports the error with the location and the last
  * argument of the statement being read, or the error alone when there is
- * no such statement: after the control file is read. Use this routine to
+ * no such statement, after the control file is read. Use this routine to
  * report a semantic error
  */
 void yyerror2(const char *s, ...) {
