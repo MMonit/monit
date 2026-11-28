@@ -3633,7 +3633,10 @@ void yyerror(const char *s, ...) {
         va_start(ap, s);
         msg = Str_vcat(s, ap);
         va_end(ap);
-        Log_error("%s:%i: %s '%s'\n", currentfile, lineno, msg, yytext);
+        if (STR_DEF(yytext))
+                Log_error("%s:%i: %s '%s'\n", currentfile, lineno, msg, yytext);
+        else
+                Log_error("%s:%i: %s\n", currentfile, lineno, msg);
         cfg_errflag++;
         FREE(msg);
 }
@@ -3649,7 +3652,10 @@ void yywarning(const char *s, ...) {
         va_start(ap, s);
         msg = Str_vcat(s, ap);
         va_end(ap);
-        Log_warning("%s:%i: %s '%s'\n", currentfile, lineno, msg, yytext);
+        if (STR_DEF(yytext))
+                Log_warning("%s:%i: %s '%s'\n", currentfile, lineno, msg, yytext);
+        else
+                Log_warning("%s:%i: %s\n", currentfile, lineno, msg);
         FREE(msg);
 }
 

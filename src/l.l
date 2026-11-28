@@ -119,6 +119,7 @@ char *yyfile(const char *);
 void yyfile_free(void);
 static URL_T create_URL(char *proto);
 static bool decode_userinfo(char *s);
+static void _urlError(const char *error);
 
 %}
 
@@ -175,7 +176,7 @@ atime          ("atime"|"access time"|"access timestamp")
 ctime          ("ctime"|"change time"|"change timestamp")
 mtime          ("mtime"|"modification time"|"modification timestamp"|"modify time"|"modify timestamp")
 
-%x ARGUMENT_COND ARGUMENT_SQ_COND DEPEND_COND SERVICE_COND URL_COND ADDRESS_COND STRING_COND HOSTGROUP_COND EVERY_COND HTTP_HEADER_COND INCLUDE
+%x ARGUMENT_COND ARGUMENT_SQ_COND DEPEND_COND SERVICE_COND URL_COND URL_ERROR_COND ADDRESS_COND STRING_COND HOSTGROUP_COND EVERY_COND HTTP_HEADER_COND INCLUDE
 
 %%
 
@@ -867,25 +868,25 @@ group[ \t]+       {
 
 }
 
-<URL_COND>{
-
-  {ws}|[\n]       {
+<URL_COND,URL_ERROR_COND>{ws}|[\n] {
                       yyless(0);
+                      if (YY_START == URL_COND) {
+                                if (! yylval.url->hostname)
+                                        yyerror("missing hostname in URL");
+                                if (yylval.url->password && ! yylval.url->user)
+                                        yyerror("the URL username is missing");
+                                else if (! decode_userinfo(yylval.url->user) || ! decode_userinfo(yylval.url->password))
+                                        yyerror("invalid '%%' escape in the URL username or password, write '%%' as %%25");
+                                else if (yylval.url->user && strchr(yylval.url->user, ':'))
+                                        yyerror("the URL username cannot contain ':', HTTP basic authentication ends the username at the first ':'");
+                      }
                       BEGIN(INITIAL);
-                      if (! yylval.url->hostname)
-                                yyerror("missing hostname in URL");
-                      if (yylval.url->password && ! yylval.url->user)
-                                yyerror("the URL username is missing");
-                      else if (! decode_userinfo(yylval.url->user) || ! decode_userinfo(yylval.url->password))
-                                yyerror("invalid '%%' escape in the URL username or password, write '%%' as %%25");
-                      else if (yylval.url->user && strchr(yylval.url->user, ':'))
-                                yyerror("the URL username cannot contain ':', HTTP basic authentication ends the username at the first ':'");
                       if (! yylval.url->path)
                                 yylval.url->path = Str_dup("/");
                       yylval.url->url = Str_cat("%s://[%s]:%d%s%s%s",
                                 yylval.url->protocol,
                                 /* possible credentials are hidden */
-                                yylval.url->hostname,
+                                yylval.url->hostname ? yylval.url->hostname : "",
                                 yylval.url->port,
                                 yylval.url->path,
                                 yylval.url->query ? "?" : "",
@@ -894,13 +895,17 @@ group[ \t]+       {
                       return URLOBJECT;
                   }
 
+<URL_ERROR_COND>[^ \t\r\n]+ {
+                      /* EMPTY - the rest of a URL with an error is not read */
+                  }
+
+<URL_COND>{
+
   [^:@/?# \t\r\n]+/[:][^@:/?# \t\r\n]+[@] {
-                      if (yylval.url->user) {
-                                yytext += yyleng; // yytext is a piece of the password here, keep it out of the message
-                                yyerror("the URL has more than one username and password, write '@' in the username or password as %%40");
-                      } else {
+                      if (yylval.url->user)
+                                _urlError("the URL has more than one username and password, write '@' in the username or password as %40");
+                      else
                                 yylval.url->user = Str_dup(yytext);
-                      }
                   }
 
   [:][^@:/?# \t\r\n]+[@] {
@@ -924,11 +929,11 @@ group[ \t]+       {
                   }
 
   [:]             {
-                      yyerror("the ':' in the URL is not followed by a port number or a password, in a password write ':' as %%3A, '/' as %%2F, '?' as %%3F and '#' as %%23");
+                      _urlError("the ':' in the URL is not followed by a port number or a password, in a password write ':' as %3A, '/' as %2F, '?' as %3F and '#' as %23");
                   }
 
   [@]             {
-                      yyerror("the '@' in the URL does not follow a username and password, write '@' in the username or password as %%40");
+                      _urlError("the '@' in the URL does not follow a username and password, write '@' in the username or password as %40");
                   }
 
   [/][^?# \t\r\n]* {
@@ -1311,6 +1316,14 @@ static void save_arg(void) {
 
 static void begin_argument(void) {
         BEGIN(yytext[yyleng - 1] == '\'' ? ARGUMENT_SQ_COND : ARGUMENT_COND);
+}
+
+
+/* Report an error in the URL being read and skip the rest of the URL */
+static void _urlError(const char *error) {
+        yytext += yyleng; // The text can be a piece of the password, keep it out of the message
+        yyerror("%s", error);
+        BEGIN(URL_ERROR_COND);
 }
 
 
