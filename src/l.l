@@ -78,7 +78,6 @@ struct buffer_stack_s {
 
 int lineno = 1;
 char *currentfile = NULL;
-char *argyytext = NULL;
 
 typedef struct FileName_T {
         char *name;
@@ -109,7 +108,6 @@ extern void yywarning(const char *,...);
 extern void yywarning2(const char *,...);
 extern void yyutf8(const char *);
 static void steplinenobycr(char *);
-static void save_arg(void);
 static void begin_argument(void);
 static void include_file(char *);
 static char *handle_quoted_string(char *);
@@ -622,13 +620,11 @@ group[ \t]+       {
 
 {number}          {
                     yylval.number = atoi(yytext);
-                    save_arg();
                     return NUMBER;
                   }
 
 {real}            {
                     yylval.real = atof(yytext);
-                    save_arg();
                     return REAL;
                   }
 
@@ -638,51 +634,43 @@ group[ \t]+       {
 
 [a-zA-Z0-9]{str}  {
                     yylval.string = Str_dup(yytext);
-                    save_arg();
                     return STRING;
                   }
 
 \"[/][^\"\n]*\"   {
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return PATH;
                   }
 
 \'[/][^\'\n]*\'   {
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return PATH;
                   }
 
 \"[^\"]*\"        {
                     steplinenobycr(yytext);
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return STRING;
                   }
 
 \'[^\']*\'        {
                     steplinenobycr(yytext);
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return STRING;
                   }
 
 {str}[@]{str}     {
                     yylval.string = Str_dup(yytext);
-                    save_arg();
                     return MAILADDR;
                   }
 
 [/]{str}          {
                      yylval.string = Str_dup(yytext);
-                     save_arg();
                     return PATH;
                   }
 
 "/"               {
                      yylval.string = Str_dup(yytext);
-                     save_arg();
                     return PATH;
                   }
 
@@ -701,7 +689,6 @@ group[ \t]+       {
 "subject:"[^}\n]* {
                       char *p = yytext+strlen("subject:");
                       yylval.string = Str_trim(Str_dup(p));
-                      save_arg();
                       return MAILSUBJECT;
                   }
 
@@ -709,25 +696,21 @@ group[ \t]+       {
                       char *p = yytext+strlen("message:");
                       steplinenobycr(yytext);
                       yylval.string = Str_trim(Str_dup(p));
-                      save_arg();
                       return MAILBODY;
                   }
 
 {hostname}        {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
 {ipv4}[/]?[0-9]{0,2} {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
 {ipv6}[/]?[0-9]{0,3} {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -746,21 +729,18 @@ group[ \t]+       {
   {str}           {
                     yylval.string = Str_dup(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return SERVICENAME;
                   }
 
   \"[^\000-\037\"\n]+\" {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return SERVICENAME;
                   }
 
   \'[^\000-\037\"\n]+\' {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return SERVICENAME;
                   }
 
@@ -780,19 +760,16 @@ group[ \t]+       {
 
   {str}           {
                     yylval.string = Str_dup(yytext);
-                    save_arg();
                     return SERVICENAME;
                   }
 
   \"[^\000-\037\"\n]+\" {
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return SERVICENAME;
                   }
 
   \'[^\000-\037\"\n]+\' {
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return SERVICENAME;
                   }
 
@@ -820,7 +797,6 @@ group[ \t]+       {
   \'[^\']*\'      {
                       steplinenobycr(yytext);
                       yylval.string = handle_quoted_string(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -830,7 +806,6 @@ group[ \t]+       {
 
   [^ \t\n\"]+     {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -852,7 +827,6 @@ group[ \t]+       {
   \"[^\"]*\"      {
                       steplinenobycr(yytext);
                       yylval.string = handle_quoted_string(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -862,7 +836,6 @@ group[ \t]+       {
 
   [^ \t\n\']+     {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -891,7 +864,6 @@ group[ \t]+       {
                                 yylval.url->path,
                                 yylval.url->query ? "?" : "",
                                 yylval.url->query ? yylval.url->query : "");
-                      save_arg();
                       return URLOBJECT;
                   }
 
@@ -958,7 +930,6 @@ group[ \t]+       {
                         BEGIN(INITIAL);
                         if (! yylval.address->address)
                                 yyerror("missing address");
-                        save_arg();
                         return ADDRESSOBJECT;
                 }
 
@@ -998,21 +969,18 @@ group[ \t]+       {
   {str}           {
                     yylval.string = Str_dup(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return STRINGNAME;
                   }
 
   \"{str}\"       {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return STRINGNAME;
                   }
 
   \'{str}\'       {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return STRINGNAME;
                   }
 
@@ -1034,19 +1002,16 @@ group[ \t]+       {
 
         ([^\r\n\[\] \t,]+) {
                         yylval.string = Str_dup(yytext);
-                        save_arg();
                         return HOSTGROUPNAME;
                 }
 
         (({ws}?["][^"]+["])|({ws}?['][^']+['])) {
                         yylval.string = Str_unquote(Str_dup(yytext + 1));
-                        save_arg();
                         return HOSTGROUPNAME;
                 }
 
         "]"     {
                         BEGIN(INITIAL);
-                        save_arg();
                         return ']';
                 }
 
@@ -1068,14 +1033,12 @@ group[ \t]+       {
   {number}        {
                     yylval.number = atoi(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return NUMBER;
                   }
 
   ['"]{ws}?[0-9,*/-]+{ws}[0-9,*/-]+{ws}[0-9,*/-]+{ws}[0-9,*/-]+{ws}[0-9,*/-]+{ws}?['"] { // A minimal syntax check of the cron format string; 
                     yylval.string = Str_unquote(Str_dup(yytext));
                     BEGIN(INITIAL);
-                    save_arg();
                     return TIMESPEC;
                   }
 
@@ -1101,19 +1064,15 @@ group[ \t]+       {
                         lineno++;
                 }
 
-        ([^\t\r\n,\[\]:]+)/[:] { // name/:
-                        save_arg();
-                }
-
-        [:](({ws}?["][^"]*["])|({ws}?['][^']*['])|([^\r\n\],:]+)) { // : value
-                        yylval.string = Str_cat("%s:%s", Str_trim(argyytext), Str_unquote(yytext + 1));
-                        save_arg();
+        ([^\t\r\n,\[\]:]+)[:](({ws}?["][^"]*["])|({ws}?['][^']*['])|([^\r\n\],]+)) { // name: value
+                        char *value = strchr(yytext, ':');
+                        *value++ = 0;
+                        yylval.string = Str_cat("%s:%s", Str_trim(yytext), Str_unquote(value));
                         return HTTPHEADER;
                 }
 
         "]"     {
                         BEGIN(INITIAL);
-                        save_arg();
                         return ']';
                 }
 
@@ -1305,12 +1264,6 @@ void yyfile_free(void) {
                 FREE(f->name);
                 FREE(f);
         }
-}
-
-
-static void save_arg(void) {
-        FREE(argyytext);
-        argyytext = Str_dup(yytext);
 }
 
 

@@ -181,7 +181,6 @@ int yylex(void);
 extern FILE *yyin;
 extern int lineno;
 extern char *yytext;
-extern char *argyytext;
 extern char *currentfile;
 extern int buffer_stack_ptr;
 char *yyfile(const char *);
@@ -189,6 +188,7 @@ void yyfile_free(void);
 
 /* Local variables */
 static int cfg_errflag = 0;
+static bool readingsecret = false;
 static int argumentlineno = 0;
 static Service_T tail = NULL;
 static Service_T current = NULL;
@@ -890,7 +890,7 @@ setlog          : SET logtoken PATH   {
                                                 // Regular file doesn't exist yet, will be created by Monit later => reset the syslog flag
                                                 Run.flags &= ~Run_UseSyslog;
                                         } else {
-                                                yywarning2("Can't get the log file information -- %s", STRERROR);
+                                                yywarning2("Can't get information about the log file '%s' -- %s", Run.files.log, STRERROR);
                                         }
                                 } else if (sb.st_mode & S_IFREG) {
                                         // Regular file, exists already => reset the syslog flag
@@ -1108,7 +1108,7 @@ sslversionlist  : /* EMPTY */
 
 sslversion      : SSLV2 {
 #if defined OPENSSL_NO_SSL2 || ! defined HAVE_SSLV2 || ! defined HAVE_OPENSSL
-                        yyerror("Your SSL Library does not support SSL version 2");
+                        yyerror2("Your SSL Library does not support SSL version 2");
 #else
                         yydeprecated("'sslv2' is deprecated and insecure, use 'tlsv1.2' or later instead");
                         _setSSLVersion(SSL_V2);
@@ -1119,7 +1119,7 @@ sslversion      : SSLV2 {
                   }
                 | SSLV3 {
 #if defined OPENSSL_NO_SSL3 || ! defined HAVE_OPENSSL
-                        yyerror("Your SSL Library does not support SSL version 3");
+                        yyerror2("Your SSL Library does not support SSL version 3");
 #else
                         yydeprecated("'sslv3' is deprecated and insecure, use 'tlsv1.2' or later instead");
                         _setSSLVersion(SSL_V3);
@@ -1130,7 +1130,7 @@ sslversion      : SSLV2 {
                   }
                 | TLSV1 {
 #if defined OPENSSL_NO_TLS1_METHOD || ! defined HAVE_OPENSSL
-                        yyerror("Your SSL Library does not support TLS version 1.0");
+                        yyerror2("Your SSL Library does not support TLS version 1.0");
 #else
                         _setSSLVersion(SSL_TLSV1);
 #endif
@@ -1140,7 +1140,7 @@ sslversion      : SSLV2 {
                   }
                 | TLSV11 {
 #if defined OPENSSL_NO_TLS1_1_METHOD || ! defined HAVE_TLSV1_1 || ! defined HAVE_OPENSSL
-                        yyerror("Your SSL Library does not support TLS version 1.1");
+                        yyerror2("Your SSL Library does not support TLS version 1.1");
 #else
                         _setSSLVersion(SSL_TLSV11);
 #endif
@@ -1150,7 +1150,7 @@ sslversion      : SSLV2 {
                   }
                 | TLSV12 {
 #if defined OPENSSL_NO_TLS1_2_METHOD || ! defined HAVE_TLSV1_2 || ! defined HAVE_OPENSSL
-                        yyerror("Your SSL Library does not support TLS version 1.2");
+                        yyerror2("Your SSL Library does not support TLS version 1.2");
 #else
                         _setSSLVersion(SSL_TLSV12);
 #endif
@@ -1160,7 +1160,7 @@ sslversion      : SSLV2 {
                   }
                 | TLSV13 {
 #if defined OPENSSL_NO_TLS1_3_METHOD || ! defined HAVE_TLSV1_3 || ! defined HAVE_OPENSSL
-                        yyerror("Your SSL Library does not support TLS version 1.3");
+                        yyerror2("Your SSL Library does not support TLS version 1.3");
 #else
                         _setSSLVersion(SSL_TLSV13);
 #endif
@@ -1215,19 +1215,11 @@ mailserverlist  : mailserver
                 ;
 
 mailserver      : STRING mailserveroptlist {
-                        /* Restore the current text overridden by lookahead */
-                        FREE(argyytext);
-                        argyytext = Str_dup($1);
-
                         mailserverset.host = $1;
                         mailserverset.port = PORT_SMTP;
                         addmailserver(&mailserverset);
                   }
                 | STRING PORT NUMBER mailserveroptlist {
-                        /* Restore the current text overridden by lookahead */
-                        FREE(argyytext);
-                        argyytext = Str_dup($1);
-
                         mailserverset.host = $1;
                         mailserverset.port = $<number>3;
                         addmailserver(&mailserverset);
@@ -1255,23 +1247,23 @@ sethttpd        : SET HTTPD httpdlist {
 #ifdef HAVE_OPENSSL
                                 if (sslset.pemfile) {
                                         if (sslset.pemchain || sslset.pemkey) {
-                                                yyerror("SSL server option pemfile and pemchain|pemkey are mutually exclusive");
+                                                yyerror2("SSL server option pemfile and pemchain|pemkey are mutually exclusive");
                                         } else if (! file_checkStat(sslset.pemfile, "SSL server PEM file", S_IRWXU | S_IRGRP | S_IXGRP)) {
-                                                yyerror("SSL server PEM file permissions check failed");
+                                                yyerror2("SSL server PEM file permissions check failed");
                                         } else {
                                                 _setSSLOptions(&(Run.httpd.socket.net.ssl));
                                         }
                                 } else if (sslset.pemchain && sslset.pemkey) {
                                         if (! file_checkStat(sslset.pemkey, "SSL server private key PEM file", S_IRWXU | S_IRGRP | S_IXGRP)) {
-                                                yyerror("SSL server private key PEM file permissions check failed");
+                                                yyerror2("SSL server private key PEM file permissions check failed");
                                         } else {
                                                 _setSSLOptions(&(Run.httpd.socket.net.ssl));
                                         }
                                 } else {
-                                        yyerror("SSL server PEM file is required (please use ssl pemfile option)");
+                                        yyerror2("SSL server PEM file is required (please use ssl pemfile option)");
                                 }
 #else
-                                yyerror("SSL is not supported");
+                                yyerror2("SSL is not supported");
 #endif
                         }
                   }
@@ -1383,14 +1375,14 @@ bindaddress     : ADDRESS STRING {
                   }
                 ;
 
-allow           : ALLOW STRING':'STRING readonly {
-                        addcredentials($2, $4, Digest_Cleartext, $<number>5);
+allow           : ALLOW STRING':'secretvalue readonly {
+                        addcredentials($2, $<string>4, Digest_Cleartext, $<number>5);
                   }
                 | ALLOW '@'STRING readonly {
 #ifdef HAVE_LIBPAM
                         addpamauth($3, $<number>4);
 #else
-                        yyerror("PAM is not supported");
+                        yyerror2("PAM is not supported");
                         FREE($3);
 #endif
                   }
@@ -1515,7 +1507,7 @@ checknet        : CHECKNET SERVICENAME ADDRESS STRING {
                                 createservice(Service_Net, $<string>2, $4, check_net);
                                 current->inf.net->stats = Link_createForAddress($4);
                         } else {
-                                yyerror("Network monitoring by IP address is not supported on this platform, please use 'check network <foo> with interface <bar>' instead");
+                                yyerror2("Network monitoring by IP address is not supported on this platform, please use 'check network <foo> with interface <bar>' instead");
                         }
                   }
                 | CHECKNET SERVICENAME INTERFACE STRING {
@@ -1645,7 +1637,15 @@ username        : USERNAME MAILADDR {
                   }
                 ;
 
-password        : PASSWORD STRING {
+password        : PASSWORD secretvalue {
+                        $<string>$ = $<string>2;
+                  }
+                ;
+
+// The first action runs before the scanner reads the STRING, and yyerror()
+// masks the token while the flag is set
+secretvalue     : { readingsecret = true; } STRING {
+                        readingsecret = false;
                         $<string>$ = $2;
                   }
                 ;
@@ -2025,7 +2025,7 @@ sendexpect      : SEND STRING {
                                 portset.protocol = Protocol_get(Protocol_GENERIC);
                                 addgeneric(&portset, $2, NULL);
                         } else {
-                                yyerror("The SEND statement is not allowed in the %s protocol context", portset.protocol->name);
+                                yyerror2("The SEND statement is not allowed in the %s protocol context", portset.protocol->name);
                         }
                   }
                 | EXPECT STRING {
@@ -2033,7 +2033,7 @@ sendexpect      : SEND STRING {
                                 portset.protocol = Protocol_get(Protocol_GENERIC);
                                 addgeneric(&portset, NULL, $2);
                         } else {
-                                yyerror("The EXPECT statement is not allowed in the %s protocol context", portset.protocol->name);
+                                yyerror2("The EXPECT statement is not allowed in the %s protocol context", portset.protocol->name);
                         }
                   }
                 ;
@@ -2220,8 +2220,8 @@ httpheaderlist  : /* EMPTY */
                  }
                 ;
 
-secret          : SECRET STRING {
-                        $<string>$ = $2;
+secret          : SECRET secretvalue {
+                        $<string>$ = $<string>2;
                   }
                 ;
 
@@ -2534,7 +2534,7 @@ eventoption     : ACTION          { EventSet_setClass(&mailset.events, EventClas
                 | STRING          {
                         Event_Type id = Event_byName($1);
                         if (id == Event_Null)
-                                yyerror2("Unknown event type");
+                                yyerror2("Unknown event type '%s'", $1);
                         else
                                 EventSet_set(&mailset.events, id);
                         FREE($1);
@@ -2563,7 +2563,7 @@ every           : EVERY NUMBER CYCLE {
                 | EVERY TIMESPEC {
                         _sanityCheckEveryStatement(current);
                         if (Time_incron($2, Time_now()) < 0)
-                                yyerror2("Invalid cron specification");
+                                yyerror2("Invalid cron specification '%s'", $2);
                         current->every.type = Every_Cron;
                         current->every.spec.cron = $2;
                         // Needs a heartbeat thread
@@ -2572,7 +2572,7 @@ every           : EVERY NUMBER CYCLE {
                 | NOTEVERY TIMESPEC {
                         _sanityCheckEveryStatement(current);
                         if (Time_incron($2, Time_now()) < 0)
-                                yyerror2("Invalid cron specification");
+                                yyerror2("Invalid cron specification '%s'", $2);
                         current->every.type = Every_NotInCron;
                         current->every.spec.cron = $2;
                         // Does not need a heartbeat thread
@@ -3427,13 +3427,13 @@ filedescriptorssystem : IF FILEDESCRIPTORS operator NUMBER rate1 THEN action1 re
                         if (System_Info.statisticsAvailable & Statistics_FiledescriptorsPerSystem)
                                 addfiledescriptors($<number>3, false, (long long)$4, -1., $<number>7, $<number>8);
                         else
-                                yywarning("The per-system filedescriptors statistics is not available on this system");
+                                yywarning2("The per-system filedescriptors statistics is not available on this system");
                   }
                 | IF FILEDESCRIPTORS operator value PERCENT rate1 THEN action1 recovery_success {
                         if (System_Info.statisticsAvailable & Statistics_FiledescriptorsPerSystem)
                                 addfiledescriptors($<number>3, false, -1LL, $<real>4, $<number>8, $<number>9);
                         else
-                                yywarning("The per-system filedescriptors statistics is not available on this system");
+                                yywarning2("The per-system filedescriptors statistics is not available on this system");
                   }
                 ;
 
@@ -3441,13 +3441,13 @@ filedescriptorsprocess : IF FILEDESCRIPTORS operator NUMBER rate1 THEN action1 r
                         if (System_Info.statisticsAvailable & Statistics_FiledescriptorsPerProcess)
                                 addfiledescriptors($<number>3, false, (long long)$4, -1., $<number>7, $<number>8);
                         else
-                                yywarning("The per-process filedescriptors statistics is not available on this system");
+                                yywarning2("The per-process filedescriptors statistics is not available on this system");
                   }
                 | IF FILEDESCRIPTORS operator value PERCENT rate1 THEN action1 recovery_success {
                         if (System_Info.statisticsAvailable & Statistics_FiledescriptorsPerProcessMax)
                                 addfiledescriptors($<number>3, false, -1LL, $<real>4, $<number>8, $<number>9);
                         else
-                                yywarning("The per-process filedescriptors maximum is not exposed on this system, so we cannot compute usage %%, please use the test with absolute value");
+                                yywarning2("The per-process filedescriptors maximum is not exposed on this system, so we cannot compute usage %%, please use the test with absolute value");
                   }
                 ;
 
@@ -3455,7 +3455,7 @@ filedescriptorsprocesstotal : IF TOTAL FILEDESCRIPTORS operator NUMBER rate1 THE
                         if (System_Info.statisticsAvailable & Statistics_FiledescriptorsPerProcess)
                                 addfiledescriptors($<number>4, true, (long long)$5, -1., $<number>8, $<number>9);
                         else
-                                yywarning("The per-process filedescriptors statistics is not available on this system");
+                                yywarning2("The per-process filedescriptors statistics is not available on this system");
                   }
                 ;
 
@@ -3634,7 +3634,7 @@ void yyerror(const char *s, ...) {
         msg = Str_vcat(s, ap);
         va_end(ap);
         if (STR_DEF(yytext))
-                Log_error("%s:%i: %s '%s'\n", currentfile, lineno, msg, yytext);
+                Log_error("%s:%i: %s '%s'\n", currentfile, lineno, msg, readingsecret ? "****" : yytext);
         else
                 Log_error("%s:%i: %s\n", currentfile, lineno, msg);
         cfg_errflag++;
@@ -3661,10 +3661,9 @@ void yywarning(const char *s, ...) {
 
 
 /*
- * Argument error routine. Reports the error with the location and the last
- * argument of the statement being read, or the error alone when there is
- * no such statement, after the control file is read. Use this routine to
- * report a semantic error
+ * Semantic error routine. Reports the error with the location of the
+ * statement being read, or the error alone when there is no such
+ * statement, after the control file is read
  */
 void yyerror2(const char *s, ...) {
         assert(s);
@@ -3674,7 +3673,7 @@ void yyerror2(const char *s, ...) {
         msg = Str_vcat(s, ap);
         va_end(ap);
         if (yyruleloc.line)
-                Log_error("%s:%i: %s '%s'\n", yyruleloc.file, yyruleloc.line, msg, argyytext);
+                Log_error("%s:%i: %s\n", yyruleloc.file, yyruleloc.line, msg);
         else
                 Log_error("%s\n", msg);
         cfg_errflag++;
@@ -3683,7 +3682,7 @@ void yyerror2(const char *s, ...) {
 
 
 /*
- * Argument warning routine
+ * Semantic warning routine
  */
 void yywarning2(const char *s, ...) {
         assert(s);
@@ -3692,7 +3691,7 @@ void yywarning2(const char *s, ...) {
         va_start(ap, s);
         msg = Str_vcat(s, ap);
         va_end(ap);
-        Log_warning("%s:%i: %s '%s'\n", yyruleloc.file, yyruleloc.line, msg, argyytext);
+        Log_warning("%s:%i: %s\n", yyruleloc.file, yyruleloc.line, msg);
         FREE(msg);
 }
 
@@ -3767,9 +3766,6 @@ bool parse(char *controlfile) {
         }
         END_LOCK;
 
-        if (argyytext != NULL)
-                FREE(argyytext);
-
         /*
          * Secure check the monitrc file. The run control file must have the
          * same uid as the REAL uid of this process, it must have permissions
@@ -3807,7 +3803,6 @@ static void preparse(void) {
         /* Reset lexer */
         buffer_stack_ptr            = 0;
         lineno                      = 1;
-        argyytext                   = NULL;
         /* Reset parser */
         Run.limits.sendExpectBuffer  = LIMIT_SENDEXPECTBUFFER;
         Run.limits.fileContentBuffer = LIMIT_FILECONTENTBUFFER;
@@ -4296,7 +4291,7 @@ static void addport(Port_T *list, Port_T port) {
         assert(port);
 
         if (port->protocol->check == check_radius && port->type != Socket_Udp)
-                yyerror("Radius protocol test supports UDP only");
+                yyerror2("Radius protocol test supports UDP only");
 
         Port_T p;
         NEW(p);
@@ -4324,7 +4319,7 @@ static void addport(Port_T *list, Port_T port) {
                                 sslset.flags = SSL_StartTLS;
                         _setSSLOptions(&(p->target.net.ssl.options));
 #else
-                        yyerror("SSL check cannot be activated -- Monit was not built with SSL support");
+                        yyerror2("SSL check cannot be activated -- Monit was not built with SSL support");
 #endif
                 }
         }
@@ -4380,7 +4375,7 @@ static void addhttpheader(Port_T port, char *header) {
                 port->parameters.http.headers = List_new();
         }
         if (Str_startsWith(header, "Connection:") && ! Str_sub(header, "close")) {
-                yywarning("We don't recommend setting the Connection header. Monit will always close the connection even if 'keep-alive' is set");
+                yywarning2("We don't recommend setting the Connection header. Monit will always close the connection even if 'keep-alive' is set");
         }
         List_append(port->parameters.http.headers, header);
 }
@@ -4401,7 +4396,7 @@ static void addresource(Resource_T rr) {
                 r->next        = current->resourcelist;
                 current->resourcelist = r;
         } else {
-                yywarning("Cannot activate service check. The process status engine was disabled. On certain systems you must run monit as root to utilize this feature");
+                yywarning2("Cannot activate service check. The process status engine was disabled. On certain systems you must run monit as root to utilize this feature");
         }
         reset_resourceset();
 }
@@ -4835,9 +4830,9 @@ static void addmatch(Match_T ms, int actionnumber, int linenumber) {
                 char errbuf[STRLEN];
                 regerror(reg_return, ms->regex_comp, errbuf, STRLEN);
                 if (m->match_path != NULL)
-                        yyerror2("Regex '%s' parsing error: %s on line %i of", ms->match_string, errbuf, linenumber);
+                        yyerror2("Regex '%s' parsing error: %s on line %i of '%s'", ms->match_string, errbuf, linenumber, m->match_path);
                 else
-                        yyerror("Regex '%s' parsing error: %s", ms->match_string, errbuf);
+                        yyerror2("Regex '%s' parsing error: %s", ms->match_string, errbuf);
         }
         appendmatch(m->ignore ? &current->matchignorelist : &current->matchlist, m);
 }
@@ -5065,12 +5060,12 @@ static void addgeneric(Port_T port, char *send, char *expect) {
                 int reg_return;
                 NEW(g->expect);
                 reg_return = regcomp(g->expect, expect, REG_NOSUB|REG_EXTENDED);
-                FREE(expect);
                 if (reg_return != 0) {
                         char errbuf[STRLEN];
                         regerror(reg_return, g->expect, errbuf, STRLEN);
-                        yyerror2("Regex parsing error: %s", errbuf);
+                        yyerror2("Regex '%s' parsing error: %s", expect, errbuf);
                 }
+                FREE(expect);
                 g->send = NULL;
         }
 }
@@ -5108,7 +5103,7 @@ static void addargument(char *argument) {
         }
 
         if (command->length + 1 >= ARGMAX) {
-                yyerror("Exceeded maximum number of program arguments");
+                yyerror2("Exceeded maximum number of program arguments");
                 FREE(argument);
         } else {
                 command->arg[command->length++] = argument;
@@ -5156,7 +5151,7 @@ static void  seturlrequest(int operator, char *regex) {
         if (reg_return != 0) {
                 char errbuf[STRLEN];
                 regerror(reg_return, urlrequest->regex, errbuf, STRLEN);
-                yyerror2("Regex parsing error: %s", errbuf);
+                yyerror2("Regex '%s' parsing error: %s", regex, errbuf);
         }
 }
 
@@ -5176,7 +5171,7 @@ static void addmmonit(Mmonit_T mmonit) {
 #ifdef HAVE_OPENSSL
                 c->ssl.flags = SSL_Enabled;
 #else
-                yyerror("SSL check cannot be activated -- SSL disabled");
+                yyerror2("SSL check cannot be activated -- SSL disabled");
 #endif
         }
         c->timeout = mmonit->timeout;
@@ -5239,12 +5234,12 @@ static uid_t get_uid(char *user, uid_t uid) {
         struct passwd pwd, *result = NULL;
         if (user) {
                 if (getpwnam_r(user, &pwd, buf, sizeof(buf), &result) != 0 || ! result) {
-                        yyerror2("Requested user not found on the system");
+                        yyerror2("Requested user '%s' not found on the system", user);
                         return(0);
                 }
         } else {
                 if (getpwuid_r(uid, &pwd, buf, sizeof(buf), &result) != 0 || ! result) {
-                        yyerror2("Requested uid not found on the system");
+                        yyerror2("Requested uid %d not found on the system", (int)uid);
                         return(0);
                 }
         }
@@ -5264,14 +5259,14 @@ static gid_t get_gid(char *group, gid_t gid) {
                 grd = getgrnam(group);
 
                 if (! grd) {
-                        yyerror2("Requested group not found on the system");
+                        yyerror2("Requested group '%s' not found on the system", group);
                         return(0);
                 }
 
         } else {
 
                 if (! (grd = getgrgid(gid))) {
-                        yyerror2("Requested gid not found on the system");
+                        yyerror2("Requested gid %d not found on the system", (int)gid);
                         return(0);
                 }
 
@@ -5290,7 +5285,7 @@ static void addeuid(uid_t uid) {
                 command->has_uid = true;
                 command->uid = uid;
         } else {
-                yyerror("UID statement requires root privileges");
+                yyerror2("UID statement requires root privileges");
         }
 }
 
@@ -5303,7 +5298,7 @@ static void addegid(gid_t gid) {
                 command->has_gid = true;
                 command->gid = gid;
         } else {
-                yyerror("GID statement requires root privileges");
+                yyerror2("GID statement requires root privileges");
         }
 }
 
@@ -5565,7 +5560,7 @@ static void setsyslog(char *facility) {
                 else if (IS(facility, "log_user"))
                         Run.facility = LOG_USER;
                 else
-                        yyerror2("Invalid syslog facility");
+                        yyerror2("Invalid syslog facility '%s'", facility);
         } else {
                 Run.facility = LOG_USER;
         }
@@ -5870,7 +5865,7 @@ static void check_name(char *name) {
         if (Service_exists(name) || (current && IS(name, current->name)))
                 yyerror2("Service name conflict, %s already defined", name);
         if (name && *name == '/')
-                yyerror2("Service name '%s' must not start with '/' -- ", name);
+                yyerror2("Service name '%s' must not start with '/'", name);
 }
 
 
@@ -5951,9 +5946,9 @@ static void check_depend(void) {
 // Check and warn if the executable does not exist
 static void check_exec(char *exec) {
         if (! File_exist(exec))
-                yywarning2("Program does not exist:");
+                yywarning2("Program does not exist: '%s'", exec);
         else if (! File_isExecutable(exec))
-                yywarning2("Program is not executable:");
+                yywarning2("Program is not executable: '%s'", exec);
 }
 
 
@@ -6014,16 +6009,16 @@ static command_t copycommand(command_t source) {
 
 static void _setPEM(char **store, char *path, const char *description, bool isFile) {
         if (*store) {
-                yyerror2("Duplicate %s", description);
+                yyerror2("Duplicate %s '%s'", description, path);
                 FREE(path);
         } else if (! File_exist(path)) {
-                yyerror2("%s doesn't exist", description);
+                yyerror2("%s '%s' doesn't exist", description, path);
                 FREE(path);
         } else if (! (isFile ? File_isFile(path) : File_isDirectory(path))) {
-                yyerror2("%s is not a %s", description, isFile ? "file" : "directory");
+                yyerror2("%s '%s' is not a %s", description, path, isFile ? "file" : "directory");
                 FREE(path);
         } else if (! File_isReadable(path)) {
-                yyerror2("Cannot read %s", description);
+                yyerror2("Cannot read %s '%s'", description, path);
                 FREE(path);
         } else {
                 sslset.flags = SSL_Enabled;
