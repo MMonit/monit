@@ -327,6 +327,14 @@ int Link_getState(T L);
 
 
 /**
+ * Test if the interface is a loopback.
+ * @param L A Link object
+ * @return true if the interface is a loopback, otherwise false
+ */
+bool Link_isLoopback(T L);
+
+
+/**
  * Get interface speed (note: not all interface types support speed)
  * @param L A Link object
  * @return Interface speed [bps] (-1 = N/A)
