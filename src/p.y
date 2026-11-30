@@ -410,7 +410,7 @@ int yydebug = 1;
 %token RESOURCE MEMORY TOTALMEMORY LOADAVG1 LOADAVG5 LOADAVG15 SWAP
 %token MODE ACTIVE PASSIVE MANUAL ONREBOOT NOSTART LASTSTATE
 %token CORE CPU TOTALCPU CPUUSER CPUSYSTEM CPUWAIT CPUNICE CPUHARDIRQ CPUSOFTIRQ CPUSTEAL CPUGUEST CPUGUESTNICE
-%token GROUP REQUEST DEPENDS BASEDIR SLOT EVENTQUEUE SECRET HOSTHEADER
+%token GROUP REQUEST DEPENDS BASEDIR SLOT EVENTQUEUE SECRET HOSTHEADER HTTPHEADERS HOSTGROUPS
 %token UID EUID GID MMONIT INSTANCE USERNAME PASSWORD DATABASE
 %token TIME ATIME CTIME MTIME CHANGED MILLISECOND SECOND MINUTE HOUR DAY MONTH 
 %token SSLV2 SSLV3 TLSV1 TLSV11 TLSV12 TLSV13 CERTMD5 AUTO
@@ -988,7 +988,7 @@ mmonitopt       : TIMEOUT NUMBER SECOND {
                 | sslchecksum
                 | sslversion
                 | certmd5
-                | '[' hostgrouplist ']'
+                | hostgroups
                 ;
 
 credentials     : /* EMPTY */
@@ -2172,7 +2172,7 @@ http            : username {
                 | status
                 | method
                 | hostheader
-                | '[' httpheaderlist ']'
+                | httpheaders
                 ;
 
 status          : STATUS operator NUMBER {
@@ -2212,6 +2212,9 @@ hostheader      : HOSTHEADER STRING {
                         addhttpheader(&portset, Str_cat("Host:%s", $2));
                         FREE($2);
                   }
+                ;
+
+httpheaders     : HTTPHEADERS '[' httpheaderlist ']'
                 ;
 
 httpheaderlist  : /* EMPTY */
@@ -2607,6 +2610,9 @@ group           : GROUP STRINGNAME {
                         addservicegroup($2);
                         FREE($2);
                   }
+                ;
+
+hostgroups      : HOSTGROUPS '[' hostgrouplist ']'
                 ;
 
 hostgrouplist   : /* EMPTY */

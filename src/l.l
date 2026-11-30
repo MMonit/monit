@@ -118,6 +118,7 @@ void yyfile_free(void);
 static URL_T create_URL(char *proto);
 static bool decode_userinfo(char *s);
 static void _urlError(const char *error);
+static char *_unfold(char *s);
 
 %}
 
@@ -605,30 +606,14 @@ group[ \t]+       {
                     return GROUP;
                   }
 
-"hostgroups"[ \t\r\n]*"[" {
-                    steplinenobycr(yytext);
+hostgroups/[ \t\r\n\[] { // Without the trailing context "hostgroups[" is read as a STRING
                     BEGIN(HOSTGROUP_COND);
-                    return '[';
+                    return HOSTGROUPS;
                   }
 
-"hostgroups"{ws}  {
-                    BEGIN(HOSTGROUP_COND);
-                    yytext += yyleng; // Keep the keyword out of the message
-                    yyerror("the hostgroup list must start with '['");
-                    return '[';
-                  }
-
-"http headers"[ \t\r\n]*"[" {
-                        steplinenobycr(yytext);
-                        BEGIN(HTTP_HEADER_COND);
-                        return '[';
-                  }
-
-"http headers"{ws} {
-                        BEGIN(HTTP_HEADER_ERROR_COND);
-                        yytext += yyleng; // Keep the keyword out of the message
-                        yyerror("the HTTP header list must start with '['");
-                        return '[';
+http[ \t]+headers/[ \t\r\n\[] {
+                    BEGIN(HTTP_HEADER_COND);
+                    return HTTPHEADERS;
                   }
 
 [a-zA-Z0-9]+"://" {
@@ -1026,14 +1011,13 @@ group[ \t]+       {
                         return HOSTGROUPNAME;
                 }
 
+        "["     {
+                        return '[';
+                }
+
         "]"     {
                         BEGIN(INITIAL);
                         return ']';
-                }
-
-        .       {
-                        BEGIN(INITIAL);
-                        yyerror("invalid hostgroup list format");
                 }
 
 }
@@ -1078,6 +1062,10 @@ group[ \t]+       {
                         lineno++;
                 }
 
+        "["     {
+                        return '[';
+                }
+
         {headername}{ws}?/[:] {
                         yymore(); // The ':' and the value are read next and added to yytext
                 }
@@ -1091,7 +1079,7 @@ group[ \t]+       {
                                 yyerror("invalid HTTP header list format");
                         } else {
                                 value[-1] = 0;
-                                yylval.string = Str_cat("%s:%s", Str_trim(yytext), value);
+                                yylval.string = Str_cat("%s:%s", Str_trim(yytext), _unfold(value));
                                 return HTTPHEADER;
                         }
                 }
@@ -1316,6 +1304,24 @@ static void _urlError(const char *error) {
         yytext += yyleng; // The text can be a piece of the password, keep it out of the message
         yyerror("%s", error);
         BEGIN(URL_ERROR_COND);
+}
+
+
+/* Replace each line break in the string, and the white space around it, with one space */
+static char *_unfold(char *s) {
+        char *d = s;
+        for (char *p = s; *p; p++) {
+                if (*p == '\r' || *p == '\n') {
+                        while (d > s && (d[-1] == ' ' || d[-1] == '\t'))
+                                d--;
+                        p += strspn(p, " \t\r\n") - 1;
+                        *d++ = ' ';
+                } else {
+                        *d++ = *p;
+                }
+        }
+        *d = 0;
+        return s;
 }
 
 
