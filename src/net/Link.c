@@ -111,6 +111,7 @@ struct T {
                 long long now;
         } timestamp;
         int state;       // State (-1 = N/A, 0 = down, 1 = up)
+        bool loopback;   // The interface is a loopback
         int duplex;      // Duplex (-1 = N/A, 0 = half, 1 = full)
         long long speed; // Speed [bps]
         LinkData_T ipackets;  // Packets received on interface
@@ -284,6 +285,18 @@ static void _updateHistory(T L) {
 }
 
 
+static bool _isLoopback(const char *interface) {
+#ifdef HAVE_IFADDRS_H
+        size_t length = strcspn(interface, ":");
+        for (struct ifaddrs *a = _stats.addrs; a != NULL; a = a->ifa_next) {
+                if ((a->ifa_flags & IFF_LOOPBACK) && strncmp(a->ifa_name, interface, length) == 0 && (a->ifa_name[length] == 0 || a->ifa_name[length] == ':'))
+                        return true;
+        }
+#endif
+        return false;
+}
+
+
 static void _updateCache(void) {
 #ifdef HAVE_IFADDRS_H
         unsigned long long now = Time_milli();
@@ -351,6 +364,7 @@ bool Link_isGetByAddressSupported(void) {
 void Link_update(T L) {
         _updateCache();
         const char *interface = L->resolve(L->object);
+        L->loopback = _isLoopback(interface);
         if (_update(L, interface))
                 _updateHistory(L);
         else
@@ -517,6 +531,12 @@ long long Link_getErrorsOutTotal(T L) {
 int Link_getState(T L) {
         assert(L);
         return L->state;
+}
+
+
+bool Link_isLoopback(T L) {
+        assert(L);
+        return L->loopback;
 }
 
 

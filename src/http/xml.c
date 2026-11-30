@@ -380,6 +380,7 @@ static void status_service(Service_T S, StringBuffer_T B, int V) {
                                         "<state>%d</state>"
                                         "<speed>%lld</speed>"
                                         "<duplex>%d</duplex>"
+                                        "<loopback>%d</loopback>"
                                         "<download>"
                                         "<packets>"
                                         "<now>%lld</now>"
@@ -412,6 +413,7 @@ static void status_service(Service_T S, StringBuffer_T B, int V) {
                                         Link_getState(S->inf.net->stats),
                                         Link_getSpeed(S->inf.net->stats),
                                         Link_getDuplex(S->inf.net->stats),
+                                        Link_isLoopback(S->inf.net->stats) ? 1 : 0,
                                         Link_getPacketsInPerSecond(S->inf.net->stats),
                                         Link_getPacketsInTotal(S->inf.net->stats),
                                         Link_getBytesInPerSecond(S->inf.net->stats),
