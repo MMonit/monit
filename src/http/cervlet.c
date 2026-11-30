@@ -756,7 +756,12 @@ static void doPost(HttpRequest req, HttpResponse res) {
             if (res->status <= 300) {
                 // #1009: Redirect back to the same url so a reload in the browser does not perform a POST again
                 set_status(res, SC_MOVED_TEMPORARILY);
-                set_header(res, "Location", "%s", req->url);
+                // req->url is the decoded path. For a service, redirect to its link, which has the name escaped
+                Service_T s = Service_get(req->url + 1);
+                if (s)
+                        set_header(res, "Location", "/%s", s->name_urlescaped);
+                else
+                        set_header(res, "Location", "%s", req->url);
             }
         }
 }
@@ -831,7 +836,6 @@ static void printFavicon(HttpResponse res) {
 
 
 static void do_head(HttpResponse res, const char *path, const char *name, int refresh) {
-        StringBuffer_T system_htmlescaped = escapeHTML(StringBuffer_create(16), Run.system->name);
         StringBuffer_append(res->outputbuffer,
                             "<!DOCTYPE html>"\
                             "<html>"\
@@ -894,8 +898,7 @@ static void do_head(HttpResponse res, const char *path, const char *name, int re
                             "  </tr>"\
                             "</table>"\
                             "<center>",
-                            StringBuffer_toString(system_htmlescaped), refresh, path, name, VERSION);
-        StringBuffer_free(&system_htmlescaped);
+                            Run.system->name_htmlescaped, refresh, path, name, VERSION);
 }
 
 
@@ -914,7 +917,6 @@ static void do_foot(HttpResponse res) {
 
 static void do_home(HttpResponse res) {
         do_head(res, "", "", Run.polltime);
-        StringBuffer_T system_htmlescaped = escapeHTML(StringBuffer_create(16), Run.system->name);
         StringBuffer_append(res->outputbuffer,
                             "<table id='header' width='100%%'>"
                             " <tr>"
@@ -924,8 +926,7 @@ static void do_home(HttpResponse res) {
                             "  </td>"
                             " </tr>"
                             "</table>",
-                            StringBuffer_toString(system_htmlescaped));
-        StringBuffer_free(&system_htmlescaped);
+                            Run.system->name_htmlescaped);
 
         do_home_system(res);
         do_home_process(res);
@@ -948,7 +949,7 @@ static void do_about(HttpResponse res) {
                             "monit " VERSION "</a></center></h1>");
         StringBuffer_append(res->outputbuffer,
                             "<ul>"
-                            "<li style='padding-bottom:10px;'>Copyright &copy; 2001-2025 <a "
+                            "<li style='padding-bottom:10px;'>Copyright &copy; 2001-2026 <a "
                             "href='https://tildeslash.com/'>Tildeslash Ltd"
                             "</a>. All Rights Reserved.</li></ul>");
         StringBuffer_append(res->outputbuffer, "<hr size='1'>");
@@ -1021,8 +1022,11 @@ static void do_runtime(HttpRequest req, HttpResponse res) {
                         if (c->ssl.flags) {
                                 StringBuffer_append(res->outputbuffer, "&nbsp;&nbsp;using TLS");
                                 const char *options = Ssl_printOptions(&c->ssl, (char[STRLEN]){}, STRLEN);
-                                if (options && *options)
-                                        StringBuffer_append(res->outputbuffer, " with options {%s}", options);
+                                if (options && *options) {
+                                        StringBuffer_append(res->outputbuffer, " with options {");
+                                        escapeHTML(res->outputbuffer, options);
+                                        StringBuffer_append(res->outputbuffer, "}");
+                                }
                                 if (c->ssl.checksum) {
                                         StringBuffer_append(res->outputbuffer, " and certificate checksum %s equal to '", Checksum_Names[c->ssl.checksumType]);
                                         escapeHTML(res->outputbuffer, c->ssl.checksum);
@@ -1037,7 +1041,9 @@ static void do_runtime(HttpRequest req, HttpResponse res) {
                                 int hostgroups = 0;
                                 StringBuffer_append(res->outputbuffer, "&nbsp;&nbsp;with hostgroups [");
                                 for (_list_t g = c->hostgroups->head; g; g = g->next) {
-                                        StringBuffer_append(res->outputbuffer, "%s\"%s\"", hostgroups++ ? ", " : "", (const char *)g->e);
+                                        StringBuffer_append(res->outputbuffer, "%s\"", hostgroups++ ? ", " : "");
+                                        escapeHTML(res->outputbuffer, g->e);
+                                        StringBuffer_append(res->outputbuffer, "\"");
                                 }
                                 StringBuffer_append(res->outputbuffer, "]<br>");
                         }
@@ -1056,8 +1062,11 @@ static void do_runtime(HttpRequest req, HttpResponse res) {
                                 StringBuffer_append(res->outputbuffer, " using TLS");
                                 char opt[STRLEN] = {};
                                 const char *options = Ssl_printOptions(&mta->ssl, opt, STRLEN);
-                                if (options && *options)
-                                        StringBuffer_append(res->outputbuffer, " with options {%s}", options);
+                                if (options && *options) {
+                                        StringBuffer_append(res->outputbuffer, " with options {");
+                                        escapeHTML(res->outputbuffer, options);
+                                        StringBuffer_append(res->outputbuffer, "}");
+                                }
                                 if (mta->ssl.checksum) {
                                         StringBuffer_append(res->outputbuffer, " and certificate checksum %s equal to '", Checksum_Names[mta->ssl.checksumType]);
                                         escapeHTML(res->outputbuffer, mta->ssl.checksum);
@@ -1098,7 +1107,7 @@ static void do_runtime(HttpRequest req, HttpResponse res) {
 #ifdef HAVE_OPENSSL
                 const char *options = Ssl_printOptions(&(Run.httpd.socket.net.ssl), (char[STRLEN]){}, STRLEN);
                 if (options && *options)
-                        _displayTableRow(res, false, NULL, "httpd encryption", "%s", options);
+                        _displayTableRow(res, true, NULL, "httpd encryption", "%s", options);
 #endif
         }
         if (Run.httpd.flags & Httpd_Unix) {
@@ -1316,7 +1325,7 @@ static void do_service(HttpRequest req, HttpResponse res, Service_T s) {
         assert(s);
         char buf[STRLEN] = {};
 
-        do_head(res, s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped), Run.polltime);
+        do_head(res, s->name_urlescaped, s->name_htmlescaped, Run.polltime);
         StringBuffer_append(res->outputbuffer,
                             "<h2>%s status</h2>"
                             "<table id='status-table'>"
@@ -1338,14 +1347,14 @@ static void do_service(HttpRequest req, HttpResponse res, Service_T s) {
         for (ServiceGroup_T sg = Service_Group_List; sg; sg = sg->next) {
                 for (_list_t m = sg->members->head; m; m = m->next)
                         if (m->e == s)
-                                _displayTableRow(res, false, NULL, "Group", "%s",  sg->name);
+                                _displayTableRow(res, true, NULL, "Group", "%s",  sg->name);
         }
         _displayTableRow(res, false, NULL, "Monitoring status", "%s", get_monitoring_status(HTML, s, buf, sizeof(buf)));
         _displayTableRow(res, false, NULL, "Monitoring mode",   "%s", Mode_Names[s->mode]);
         _displayTableRow(res, false, NULL, "On reboot",         "%s", onReboot_Names[s->onreboot]);
         for (Dependant_T d = s->dependantlist; d; d = d->next) {
                 if (d->dependant != NULL)
-                        _displayTableRow(res, false, NULL, "Depends on service", "<a href='%s'>%s</a>", d->dependant_urlescaped, StringBuffer_toString(d->dependant_htmlescaped));
+                        _displayTableRow(res, false, NULL, "Depends on service", "<a href='%s'>%s</a>", d->dependant_urlescaped, d->dependant_htmlescaped);
         }
         if (s->start)
                 _formatAction(res, "Start", s->start);
@@ -1421,7 +1430,7 @@ static void do_home_system(HttpResponse res) {
                             "<td class='left'>%s</td>"
                             "<td class='right column'>[%.2f]&nbsp;[%.2f]&nbsp;[%.2f]</td>"
                             "<td class='right column'>",
-                            s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                            s->name_urlescaped, s->name_htmlescaped,
                             get_service_status(HTML, s, buf, sizeof(buf)),
                             System_Info.loadavg[0], System_Info.loadavg[1], System_Info.loadavg[2]);
         if (System_Info.statisticsAvailable & Statistics_CpuUser)
@@ -1473,7 +1482,7 @@ static void do_home_process(HttpResponse res) {
                                     "<td class='left'><a href='%s'>%s</a></td>"
                                     "<td class='left'>%s</td>",
                                     on ? " class='stripe'" : "",
-                                    s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                                    s->name_urlescaped, s->name_htmlescaped,
                                     get_service_status(HTML, s, buf, sizeof(buf)));
                 if (! (Run.flags & Run_ProcessEngineEnabled) || ! Service_hasStatus(s) || s->inf.process->uptime < 0) {
                         StringBuffer_append(res->outputbuffer, "<td class='right'>-</td>");
@@ -1541,7 +1550,7 @@ static void do_home_program(HttpResponse res) {
                                     "<td class='left'><a href='%s'>%s</a></td>"
                                     "<td class='left'>%s</td>",
                                     on ? "class='stripe'" : "",
-                                    s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                                    s->name_urlescaped, s->name_htmlescaped,
                                     get_service_status(HTML, s, buf, sizeof(buf)));
                 if (! Service_hasStatus(s)) {
                         StringBuffer_append(res->outputbuffer, "<td class='left'>-</td>");
@@ -1610,7 +1619,7 @@ static void do_home_net(HttpResponse res) {
                                     "<td class='left'><a href='%s'>%s</a></td>"
                                     "<td class='left'>%s</td>",
                                     on ? "class='stripe'" : "",
-                                    s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                                    s->name_urlescaped, s->name_htmlescaped,
                                     get_service_status(HTML, s, buf, sizeof(buf)));
                 if (! Service_hasStatus(s) || Link_getState(s->inf.net->stats) != 1) {
                         StringBuffer_append(res->outputbuffer, "<td class='right'>-</td>");
@@ -1653,7 +1662,7 @@ static void do_home_filesystem(HttpResponse res) {
                                     "<td class='left'><a href='%s'>%s</a></td>"
                                     "<td class='left'>%s</td>",
                                     on ? "class='stripe'" : "",
-                                    s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                                    s->name_urlescaped, s->name_htmlescaped,
                                     get_service_status(HTML, s, buf, sizeof(buf)));
                 if (! Service_hasStatus(s)) {
                         StringBuffer_append(res->outputbuffer,
@@ -1720,7 +1729,7 @@ static void do_home_file(HttpResponse res) {
                                     "<td class='left'><a href='%s'>%s</a></td>"
                                     "<td class='left'>%s</td>",
                                     on ? "class='stripe'" : "",
-                                    s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                                    s->name_urlescaped, s->name_htmlescaped,
                                     get_service_status(HTML, s, buf, sizeof(buf)));
                 if (! Service_hasStatus(s) || s->inf.file->size < 0)
                         StringBuffer_append(res->outputbuffer, "<td class='right'>-</td>");
@@ -1771,7 +1780,7 @@ static void do_home_fifo(HttpResponse res) {
                                     "<td class='left'><a href='%s'>%s</a></td>"
                                     "<td class='left'>%s</td>",
                                     on ? "class='stripe'" : "",
-                                    s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                                    s->name_urlescaped, s->name_htmlescaped,
                                     get_service_status(HTML, s, buf, sizeof(buf)));
                 if (! Service_hasStatus(s) || s->inf.fifo->mode < 0)
                         StringBuffer_append(res->outputbuffer, "<td class='right'>-</td>");
@@ -1818,7 +1827,7 @@ static void do_home_directory(HttpResponse res) {
                                     "<td class='left'><a href='%s'>%s</a></td>"
                                     "<td class='left'>%s</td>",
                                     on ? "class='stripe'" : "",
-                                    s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                                    s->name_urlescaped, s->name_htmlescaped,
                                     get_service_status(HTML, s, buf, sizeof(buf)));
                 if (! Service_hasStatus(s) || s->inf.directory->mode < 0)
                         StringBuffer_append(res->outputbuffer, "<td class='right'>-</td>");
@@ -1863,7 +1872,7 @@ static void do_home_host(HttpResponse res) {
                                     "<td class='left'><a href='%s'>%s</a></td>"
                                     "<td class='left'>%s</td>",
                                     on ? "class='stripe'" : "",
-                                    s->name_urlescaped, StringBuffer_toString(s->name_htmlescaped),
+                                    s->name_urlescaped, s->name_htmlescaped,
                                     get_service_status(HTML, s, buf, sizeof(buf)));
                 if (! Service_hasStatus(s)) {
                         StringBuffer_append(res->outputbuffer,

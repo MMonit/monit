@@ -78,7 +78,6 @@ struct buffer_stack_s {
 
 int lineno = 1;
 char *currentfile = NULL;
-char *argyytext = NULL;
 
 typedef struct FileName_T {
         char *name;
@@ -109,7 +108,6 @@ extern void yywarning(const char *,...);
 extern void yywarning2(const char *,...);
 extern void yyutf8(const char *);
 static void steplinenobycr(char *);
-static void save_arg(void);
 static void begin_argument(void);
 static void include_file(char *);
 static char *handle_quoted_string(char *);
@@ -119,6 +117,7 @@ char *yyfile(const char *);
 void yyfile_free(void);
 static URL_T create_URL(char *proto);
 static bool decode_userinfo(char *s);
+static void _urlError(const char *error);
 
 %}
 
@@ -174,8 +173,10 @@ month          ("month"|"months")
 atime          ("atime"|"access time"|"access timestamp")
 ctime          ("ctime"|"change time"|"change timestamp")
 mtime          ("mtime"|"modification time"|"modification timestamp"|"modify time"|"modify timestamp")
+headername     [[:alnum:]!#$%&'*+.^_`|~-]+
+headervalue    \"[^"]*\"|'[^']*'|[^\r\n\],]*
 
-%x ARGUMENT_COND ARGUMENT_SQ_COND DEPEND_COND SERVICE_COND URL_COND ADDRESS_COND STRING_COND HOSTGROUP_COND EVERY_COND HTTP_HEADER_COND INCLUDE
+%x ARGUMENT_COND ARGUMENT_SQ_COND DEPEND_COND SERVICE_COND URL_COND URL_ERROR_COND ADDRESS_COND STRING_COND HOSTGROUP_COND EVERY_COND HTTP_HEADER_COND HTTP_HEADER_ERROR_COND INCLUDE
 
 %%
 
@@ -621,13 +622,11 @@ group[ \t]+       {
 
 {number}          {
                     yylval.number = atoi(yytext);
-                    save_arg();
                     return NUMBER;
                   }
 
 {real}            {
                     yylval.real = atof(yytext);
-                    save_arg();
                     return REAL;
                   }
 
@@ -637,51 +636,43 @@ group[ \t]+       {
 
 [a-zA-Z0-9]{str}  {
                     yylval.string = Str_dup(yytext);
-                    save_arg();
                     return STRING;
                   }
 
 \"[/][^\"\n]*\"   {
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return PATH;
                   }
 
 \'[/][^\'\n]*\'   {
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return PATH;
                   }
 
 \"[^\"]*\"        {
                     steplinenobycr(yytext);
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return STRING;
                   }
 
 \'[^\']*\'        {
                     steplinenobycr(yytext);
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return STRING;
                   }
 
 {str}[@]{str}     {
                     yylval.string = Str_dup(yytext);
-                    save_arg();
                     return MAILADDR;
                   }
 
 [/]{str}          {
                      yylval.string = Str_dup(yytext);
-                     save_arg();
                     return PATH;
                   }
 
 "/"               {
                      yylval.string = Str_dup(yytext);
-                     save_arg();
                     return PATH;
                   }
 
@@ -700,7 +691,6 @@ group[ \t]+       {
 "subject:"[^}\n]* {
                       char *p = yytext+strlen("subject:");
                       yylval.string = Str_trim(Str_dup(p));
-                      save_arg();
                       return MAILSUBJECT;
                   }
 
@@ -708,25 +698,21 @@ group[ \t]+       {
                       char *p = yytext+strlen("message:");
                       steplinenobycr(yytext);
                       yylval.string = Str_trim(Str_dup(p));
-                      save_arg();
                       return MAILBODY;
                   }
 
 {hostname}        {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
 {ipv4}[/]?[0-9]{0,2} {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
 {ipv6}[/]?[0-9]{0,3} {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -745,21 +731,18 @@ group[ \t]+       {
   {str}           {
                     yylval.string = Str_dup(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return SERVICENAME;
                   }
 
   \"[^\000-\037\"\n]+\" {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return SERVICENAME;
                   }
 
-  \'[^\000-\037\"\n]+\' {
+  \'[^\000-\037\'\n]+\' {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return SERVICENAME;
                   }
 
@@ -779,19 +762,16 @@ group[ \t]+       {
 
   {str}           {
                     yylval.string = Str_dup(yytext);
-                    save_arg();
                     return SERVICENAME;
                   }
 
   \"[^\000-\037\"\n]+\" {
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return SERVICENAME;
                   }
 
-  \'[^\000-\037\"\n]+\' {
+  \'[^\000-\037\'\n]+\' {
                     yylval.string = handle_quoted_string(yytext);
-                    save_arg();
                     return SERVICENAME;
                   }
 
@@ -819,7 +799,6 @@ group[ \t]+       {
   \'[^\']*\'      {
                       steplinenobycr(yytext);
                       yylval.string = handle_quoted_string(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -829,7 +808,6 @@ group[ \t]+       {
 
   [^ \t\n\"]+     {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -851,7 +829,6 @@ group[ \t]+       {
   \"[^\"]*\"      {
                       steplinenobycr(yytext);
                       yylval.string = handle_quoted_string(yytext);
-                      save_arg();
                       return STRING;
                   }
 
@@ -861,46 +838,48 @@ group[ \t]+       {
 
   [^ \t\n\']+     {
                       yylval.string = Str_dup(yytext);
-                      save_arg();
                       return STRING;
                   }
 
 }
 
-<URL_COND>{
-
-  {ws}|[\n]       {
+<URL_COND,URL_ERROR_COND>{ws}|[\n] {
                       yyless(0);
+                      if (YY_START == URL_COND) {
+                                if (! yylval.url->hostname)
+                                        yyerror("missing hostname in URL");
+                                if (yylval.url->password && ! yylval.url->user)
+                                        yyerror("the URL username is missing");
+                                else if (! decode_userinfo(yylval.url->user) || ! decode_userinfo(yylval.url->password))
+                                        yyerror("invalid '%%' escape in the URL username or password, write '%%' as %%25");
+                                else if (yylval.url->user && strchr(yylval.url->user, ':'))
+                                        yyerror("the URL username cannot contain ':', HTTP basic authentication ends the username at the first ':'");
+                      }
                       BEGIN(INITIAL);
-                      if (! yylval.url->hostname)
-                                yyerror("missing hostname in URL");
-                      if (yylval.url->password && ! yylval.url->user)
-                                yyerror("the URL username is missing");
-                      else if (! decode_userinfo(yylval.url->user) || ! decode_userinfo(yylval.url->password))
-                                yyerror("invalid '%%' escape in the URL username or password, write '%%' as %%25");
-                      else if (yylval.url->user && strchr(yylval.url->user, ':'))
-                                yyerror("the URL username cannot contain ':', HTTP basic authentication ends the username at the first ':'");
                       if (! yylval.url->path)
                                 yylval.url->path = Str_dup("/");
                       yylval.url->url = Str_cat("%s://[%s]:%d%s%s%s",
                                 yylval.url->protocol,
                                 /* possible credentials are hidden */
-                                yylval.url->hostname,
+                                yylval.url->hostname ? yylval.url->hostname : "",
                                 yylval.url->port,
                                 yylval.url->path,
                                 yylval.url->query ? "?" : "",
                                 yylval.url->query ? yylval.url->query : "");
-                      save_arg();
                       return URLOBJECT;
                   }
 
+<URL_ERROR_COND>[^ \t\r\n]+ {
+                      /* EMPTY - the rest of a URL with an error is not read */
+                  }
+
+<URL_COND>{
+
   [^:@/?# \t\r\n]+/[:][^@:/?# \t\r\n]+[@] {
-                      if (yylval.url->user) {
-                                yytext += yyleng; // yytext is a piece of the password here, keep it out of the message
-                                yyerror("the URL has more than one username and password, write '@' in the username or password as %%40");
-                      } else {
+                      if (yylval.url->user)
+                                _urlError("the URL has more than one username and password, write '@' in the username or password as %40");
+                      else
                                 yylval.url->user = Str_dup(yytext);
-                      }
                   }
 
   [:][^@:/?# \t\r\n]+[@] {
@@ -924,11 +903,11 @@ group[ \t]+       {
                   }
 
   [:]             {
-                      yyerror("the ':' in the URL is not followed by a port number or a password, in a password write ':' as %%3A, '/' as %%2F, '?' as %%3F and '#' as %%23");
+                      _urlError("the ':' in the URL is not followed by a port number or a password, in a password write ':' as %3A, '/' as %2F, '?' as %3F and '#' as %23");
                   }
 
   [@]             {
-                      yyerror("the '@' in the URL does not follow a username and password, write '@' in the username or password as %%40");
+                      _urlError("the '@' in the URL does not follow a username and password, write '@' in the username or password as %40");
                   }
 
   [/][^?# \t\r\n]* {
@@ -953,7 +932,6 @@ group[ \t]+       {
                         BEGIN(INITIAL);
                         if (! yylval.address->address)
                                 yyerror("missing address");
-                        save_arg();
                         return ADDRESSOBJECT;
                 }
 
@@ -993,21 +971,18 @@ group[ \t]+       {
   {str}           {
                     yylval.string = Str_dup(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return STRINGNAME;
                   }
 
   \"{str}\"       {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return STRINGNAME;
                   }
 
   \'{str}\'       {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return STRINGNAME;
                   }
 
@@ -1029,19 +1004,16 @@ group[ \t]+       {
 
         ([^\r\n\[\] \t,]+) {
                         yylval.string = Str_dup(yytext);
-                        save_arg();
                         return HOSTGROUPNAME;
                 }
 
         (({ws}?["][^"]+["])|({ws}?['][^']+['])) {
                         yylval.string = Str_unquote(Str_dup(yytext + 1));
-                        save_arg();
                         return HOSTGROUPNAME;
                 }
 
         "]"     {
                         BEGIN(INITIAL);
-                        save_arg();
                         return ']';
                 }
 
@@ -1063,14 +1035,12 @@ group[ \t]+       {
   {number}        {
                     yylval.number = atoi(yytext);
                     BEGIN(INITIAL);
-                    save_arg();
                     return NUMBER;
                   }
 
   ['"]{ws}?[0-9,*/-]+{ws}[0-9,*/-]+{ws}[0-9,*/-]+{ws}[0-9,*/-]+{ws}[0-9,*/-]+{ws}?['"] { // A minimal syntax check of the cron format string; 
                     yylval.string = Str_unquote(Str_dup(yytext));
                     BEGIN(INITIAL);
-                    save_arg();
                     return TIMESPEC;
                   }
 
@@ -1096,28 +1066,48 @@ group[ \t]+       {
                         lineno++;
                 }
 
-        ([^\t\r\n,\[\]:]+)/[:] { // name/:
-                        save_arg();
+        {headername}{ws}?/[:] {
+                        yymore(); // The ':' and the value are read next and added to yytext
                 }
 
-        [:](({ws}?["][^"]*["])|({ws}?['][^']*['])|([^\r\n\],:]+)) { // : value
-                        yylval.string = Str_cat("%s:%s", Str_trim(argyytext), Str_unquote(yytext + 1));
-                        save_arg();
-                        return HTTPHEADER;
+        [:]{ws}?{headervalue} {
+                        char *value = strchr(yytext, ':') + 1;
+                        if (*yytext == ':' || STR_UNDEF(Str_unquote(value))) { // No name or no value
+                                BEGIN(HTTP_HEADER_ERROR_COND);
+                                *value = 0; // The value can be a credential, keep it out of the message
+                                yyerror("invalid HTTP header list format");
+                        } else {
+                                value[-1] = 0;
+                                yylval.string = Str_cat("%s:%s", Str_trim(yytext), value);
+                                return HTTPHEADER;
+                        }
                 }
 
-        "]"     {
-                        BEGIN(INITIAL);
-                        save_arg();
-                        return ']';
-                }
-
-        .       {
-                        BEGIN(INITIAL);
+        [^ \t\r\n;,()\[\]:]+ {
+                        BEGIN(HTTP_HEADER_ERROR_COND);
+                        yytext[strcspn(yytext, "=")] = 0; // What follows a '=' can be a credential, keep it out of the message
                         yyerror("invalid HTTP header list format");
                 }
 
 }
+
+<HTTP_HEADER_ERROR_COND>{
+
+        [^\n\]]+ {
+                        /* EMPTY - what is left of the list on this line is not read */
+                }
+
+        [\n]    {
+                        yyless(0);
+                        BEGIN(INITIAL);
+                }
+
+}
+
+<HTTP_HEADER_COND,HTTP_HEADER_ERROR_COND>"]" {
+                      BEGIN(INITIAL);
+                      return ']';
+                  }
 
 
 <INITIAL,ARGUMENT_COND,ARGUMENT_SQ_COND,SERVICE_COND,DEPEND_COND,URL_COND,ADDRESS_COND,STRING_COND,HOSTGROUP_COND,EVERY_COND,HTTP_HEADER_COND>. {
@@ -1303,14 +1293,16 @@ void yyfile_free(void) {
 }
 
 
-static void save_arg(void) {
-        FREE(argyytext);
-        argyytext = Str_dup(yytext);
+static void begin_argument(void) {
+        BEGIN(yytext[yyleng - 1] == '\'' ? ARGUMENT_SQ_COND : ARGUMENT_COND);
 }
 
 
-static void begin_argument(void) {
-        BEGIN(yytext[yyleng - 1] == '\'' ? ARGUMENT_SQ_COND : ARGUMENT_COND);
+/* Report an error in the URL being read and skip the rest of the URL */
+static void _urlError(const char *error) {
+        yytext += yyleng; // The text can be a piece of the password, keep it out of the message
+        yyerror("%s", error);
+        BEGIN(URL_ERROR_COND);
 }
 
 
