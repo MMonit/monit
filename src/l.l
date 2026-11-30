@@ -174,7 +174,7 @@ atime          ("atime"|"access time"|"access timestamp")
 ctime          ("ctime"|"change time"|"change timestamp")
 mtime          ("mtime"|"modification time"|"modification timestamp"|"modify time"|"modify timestamp")
 headername     [[:alnum:]!#$%&'*+.^_`|~-]+
-headervalue    \"[^"]*\"|'[^']*'|[^\r\n\],]*
+headervalue    \"[^"]*\"|'[^']*'|([^"' \t\r\n\],][^\r\n\],]*)?
 
 %x ARGUMENT_COND ARGUMENT_SQ_COND DEPEND_COND SERVICE_COND URL_COND URL_ERROR_COND ADDRESS_COND STRING_COND HOSTGROUP_COND EVERY_COND HTTP_HEADER_COND HTTP_HEADER_ERROR_COND INCLUDE
 
@@ -605,13 +605,29 @@ group[ \t]+       {
                     return GROUP;
                   }
 
-"hostgroups"{ws}  {
+"hostgroups"[ \t\r\n]*"[" {
+                    steplinenobycr(yytext);
                     BEGIN(HOSTGROUP_COND);
                     return '[';
                   }
 
-"http headers"{ws} {
+"hostgroups"{ws}  {
+                    BEGIN(HOSTGROUP_COND);
+                    yytext += yyleng; // Keep the keyword out of the message
+                    yyerror("the hostgroup list must start with '['");
+                    return '[';
+                  }
+
+"http headers"[ \t\r\n]*"[" {
+                        steplinenobycr(yytext);
                         BEGIN(HTTP_HEADER_COND);
+                        return '[';
+                  }
+
+"http headers"{ws} {
+                        BEGIN(HTTP_HEADER_ERROR_COND);
+                        yytext += yyleng; // Keep the keyword out of the message
+                        yyerror("the HTTP header list must start with '['");
                         return '[';
                   }
 
@@ -996,8 +1012,6 @@ group[ \t]+       {
 
         {wws}   ;
 
-        "["     ;
-
         [\n]    {
                         lineno++;
                 }
@@ -1008,7 +1022,7 @@ group[ \t]+       {
                 }
 
         (({ws}?["][^"]+["])|({ws}?['][^']+['])) {
-                        yylval.string = Str_unquote(Str_dup(yytext + 1));
+                        yylval.string = Str_unquote(Str_dup(yytext));
                         return HOSTGROUPNAME;
                 }
 
@@ -1060,8 +1074,6 @@ group[ \t]+       {
 
         {wws}   ;
 
-        "["     ;
-
         [\n]    {
                         lineno++;
                 }
@@ -1072,6 +1084,7 @@ group[ \t]+       {
 
         [:]{ws}?{headervalue} {
                         char *value = strchr(yytext, ':') + 1;
+                        steplinenobycr(value);
                         if (*yytext == ':' || STR_UNDEF(Str_unquote(value))) { // No name or no value
                                 BEGIN(HTTP_HEADER_ERROR_COND);
                                 *value = 0; // The value can be a credential, keep it out of the message
