@@ -740,7 +740,7 @@ group[ \t]+       {
                     return SERVICENAME;
                   }
 
-  \'[^\000-\037\"\n]+\' {
+  \'[^\000-\037\'\n]+\' {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
                     return SERVICENAME;
@@ -770,7 +770,7 @@ group[ \t]+       {
                     return SERVICENAME;
                   }
 
-  \'[^\000-\037\"\n]+\' {
+  \'[^\000-\037\'\n]+\' {
                     yylval.string = handle_quoted_string(yytext);
                     return SERVICENAME;
                   }
