@@ -173,8 +173,10 @@ month          ("month"|"months")
 atime          ("atime"|"access time"|"access timestamp")
 ctime          ("ctime"|"change time"|"change timestamp")
 mtime          ("mtime"|"modification time"|"modification timestamp"|"modify time"|"modify timestamp")
+headername     [[:alnum:]!#$%&'*+.^_`|~-]+
+headervalue    \"[^"]*\"|'[^']*'|[^\r\n\],]*
 
-%x ARGUMENT_COND ARGUMENT_SQ_COND DEPEND_COND SERVICE_COND URL_COND URL_ERROR_COND ADDRESS_COND STRING_COND HOSTGROUP_COND EVERY_COND HTTP_HEADER_COND INCLUDE
+%x ARGUMENT_COND ARGUMENT_SQ_COND DEPEND_COND SERVICE_COND URL_COND URL_ERROR_COND ADDRESS_COND STRING_COND HOSTGROUP_COND EVERY_COND HTTP_HEADER_COND HTTP_HEADER_ERROR_COND INCLUDE
 
 %%
 
@@ -1064,24 +1066,48 @@ group[ \t]+       {
                         lineno++;
                 }
 
-        ([^\t\r\n,\[\]:]+)[:](({ws}?["][^"]*["])|({ws}?['][^']*['])|([^\r\n\],]+)) { // name: value
-                        char *value = strchr(yytext, ':');
-                        *value++ = 0;
-                        yylval.string = Str_cat("%s:%s", Str_trim(yytext), Str_unquote(value));
-                        return HTTPHEADER;
+        {headername}{ws}?/[:] {
+                        yymore(); // The ':' and the value are read next and added to yytext
                 }
 
-        "]"     {
-                        BEGIN(INITIAL);
-                        return ']';
+        [:]{ws}?{headervalue} {
+                        char *value = strchr(yytext, ':') + 1;
+                        if (*yytext == ':' || STR_UNDEF(Str_unquote(value))) { // No name or no value
+                                BEGIN(HTTP_HEADER_ERROR_COND);
+                                *value = 0; // The value can be a credential, keep it out of the message
+                                yyerror("invalid HTTP header list format");
+                        } else {
+                                value[-1] = 0;
+                                yylval.string = Str_cat("%s:%s", Str_trim(yytext), value);
+                                return HTTPHEADER;
+                        }
                 }
 
-        .       {
-                        BEGIN(INITIAL);
+        [^ \t\r\n;,()\[\]:]+ {
+                        BEGIN(HTTP_HEADER_ERROR_COND);
+                        yytext[strcspn(yytext, "=")] = 0; // What follows a '=' can be a credential, keep it out of the message
                         yyerror("invalid HTTP header list format");
                 }
 
 }
+
+<HTTP_HEADER_ERROR_COND>{
+
+        [^\n\]]+ {
+                        /* EMPTY - what is left of the list on this line is not read */
+                }
+
+        [\n]    {
+                        yyless(0);
+                        BEGIN(INITIAL);
+                }
+
+}
+
+<HTTP_HEADER_COND,HTTP_HEADER_ERROR_COND>"]" {
+                      BEGIN(INITIAL);
+                      return ']';
+                  }
 
 
 <INITIAL,ARGUMENT_COND,ARGUMENT_SQ_COND,SERVICE_COND,DEPEND_COND,URL_COND,ADDRESS_COND,STRING_COND,HOSTGROUP_COND,EVERY_COND,HTTP_HEADER_COND>. {
