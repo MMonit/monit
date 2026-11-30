@@ -84,9 +84,22 @@ char *Str_rtrim(char *s);
 
 
 /**
- * Remove any enclosing quotes ["'] and white-space from the string
+ * Remove white space [ \\t\\r\\n] from both ends of the string, then the
+ * pair of quotes, `"` or `'`, that encloses it, then white space from both
+ * ends again. One pair is removed and nothing else: a string that does not
+ * start and end with the same quote character keeps its quotes, so a caller
+ * can see the unbalanced quote. Examples:
+ * ```
+ * 'abc'        -> abc
+ * " abc "      -> abc
+ * " 'abc' \t"  -> 'abc'
+ * ' "abc"'     -> "abc"
+ * "ab' c"      -> ab' c
+ * "abc         -> "abc
+ * 'abc"        -> 'abc"
+ * ```
  * @param s A string
- * @return s with any enclosed quotes and white-space removed
+ * @return s with white space and its enclosing pair of quotes removed
  */
 char *Str_unquote(char *s);
 

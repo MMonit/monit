@@ -105,40 +105,58 @@ int main(void) {
         }
         printf("=> Test6: OK\n\n");
 
-        printf("=> Test7: trim quotes\n");
+        printf("=> Test7: unquote\n");
         {
-                char t1[] = "\"'abc'\"";
-                char t2[] = "\"'abc";
-                char t3[] = "abc'\"";
-                char t4[] = "'\"";
-                char t5[] = " \t abc def '\"  ";
-                char t6[] = "\n \"ab\" cd\' ef \t g\r\n";
-                char t7[] = "";
-                char t8[] = "abc";
-                char t9[] = " \t\n ";
-                char t10[] = "'a'";
-                printf("\tTesting balanced quotes\n");
-                assert(Str_isEqual("abc", Str_unquote(t1)));
-                printf("\tTesting leading quotes only\n");
-                assert(Str_isEqual("abc", Str_unquote(t2)));
-                printf("\tTesting trailing quotes only\n");
-                assert(Str_isEqual("abc", Str_unquote(t3)));
-                printf("\tTesting NULL argument\n");
-                assert(!Str_unquote(NULL));
-                printf("\tTesting quotes-only argument\n");
-                assert(Str_isEqual("", Str_unquote(t4)));
-                printf("\tTesting quotes and whitespace removal\n");
-                assert(Str_isEqual("abc def", Str_unquote(t5)));
-                printf("\tTesting inside quotes and whitespace preservation\n");
-                assert(Str_isEqual("ab\" cd\' ef \t g", Str_unquote(t6)));
-                printf("\tTesting empty string\n");
-                assert(Str_isEqual("", Str_unquote(t7)));
-                printf("\tTesting nothing to trim\n");
-                assert(Str_isEqual("abc", Str_unquote(t8)));
-                printf("\tTesting whitespace only\n");
-                assert(Str_isEqual("", Str_unquote(t9)));
-                printf("\tTesting single char quoted\n");
-                assert(Str_isEqual("a", Str_unquote(t10)));
+                static const struct { const char *s, *unquoted; } strings[] = {
+                        // The pair around the string goes, with the white space on both sides of each quote
+                        {"\"abc\"", "abc"},
+                        {"'abc'", "abc"},
+                        {"'a'", "a"},
+                        {" \t\"abc\"\r\n", "abc"},
+                        {"\" abc def \t\"", "abc def"},
+                        {"\"\"", ""},
+                        {"''", ""},
+                        {"' \t '", ""},
+                        // One pair only: a quote inside it is text
+                        {"\"ab' c \"", "ab' c"},
+                        {"\" 'abc' \t\"", "'abc'"},
+                        {"' \"abc\"'", "\"abc\""},
+                        {"\"\"abc\"\"", "\"abc\""},
+                        {"''abc''", "'abc'"},
+                        {"\"name='x'\"", "name='x'"},
+                        {"'W/\"v1\"'", "W/\"v1\""},
+                        {"\"it's\"", "it's"},
+                        {"\"a\" \"b\"", "a\" \"b"},
+                        // No pair around the string: white space goes, quotes stay
+                        {"abc", "abc"},
+                        {" \t abc def \r\n", "abc def"},
+                        {"W/\"v1\"", "W/\"v1\""},
+                        {"a=\"b\"", "a=\"b\""},
+                        {"\"a\"b", "\"a\"b"},
+                        {"it's", "it's"},
+                        // A quote with no partner stays
+                        {"\"abc", "\"abc"},
+                        {"abc'", "abc'"},
+                        {"'abc\"", "'abc\""},
+                        {"\"'abc", "\"'abc"},
+                        {"abc'\"", "abc'\""},
+                        {" \"abc\t", "\"abc"},
+                        {"\" abc", "\" abc"},
+                        {"\"", "\""},
+                        {" ' ", "'"},
+                        {"'\"", "'\""},
+                        // Nothing to unquote
+                        {"", ""},
+                        {" \t\r\n ", ""},
+                };
+                for (size_t i = 0; i < sizeof(strings) / sizeof(strings[0]); i++) {
+                        char s[STRLEN];
+                        Str_copy(s, strings[i].s, sizeof(s));
+                        assert(Str_unquote(s) == s);
+                        printf("\t%2zu: [%s]\n", i, s);
+                        assert(Str_isByteEqual(s, strings[i].unquoted));
+                }
+                assert(! Str_unquote(NULL));
         }
         printf("=> Test7: OK\n\n");
         

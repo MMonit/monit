@@ -161,20 +161,13 @@ char *Str_rtrim(char *s) {
 
 
 char *Str_unquote(char *s) {
-        if (STR_DEF(s)) {
-                char *t = s;
-                while (*t == '"' || *t == '\'' || isspace((uchar_t)*t))
-                        t++;
-                char *u = s;
-                char *end = s;
-                while (*t) {
-                        *u = *t;
-                        if (!(*t == '"' || *t == '\'' || isspace((uchar_t)*t)))
-                                end = u + 1;
-                        u++;
-                        t++;
-                }
-                *end = '\0';
+        if (STR_UNDEF(Str_trim(s)))
+                return s;
+        size_t last = strlen(s) - 1;
+        if (last > 0 && (*s == '"' || *s == '\'') && s[last] == *s) {
+                s[last] = '\0';
+                memmove(s, s + 1, last);
+                Str_trim(s);
         }
         return s;
 }
