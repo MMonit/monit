@@ -175,6 +175,7 @@ ctime          ("ctime"|"change time"|"change timestamp")
 mtime          ("mtime"|"modification time"|"modification timestamp"|"modify time"|"modify timestamp")
 headername     [[:alnum:]!#$%&'*+.^_`|~-]+
 headervalue    \"[^"]*\"|'[^']*'|([^"' \t\r\n\],][^\r\n\],]*)?
+quotedname     \"[^"\n]*\"|'[^'\n]*'
 
 %x ARGUMENT_COND ARGUMENT_SQ_COND DEPEND_COND SERVICE_COND URL_COND URL_ERROR_COND ADDRESS_COND STRING_COND HOSTGROUP_COND EVERY_COND HTTP_HEADER_COND HTTP_HEADER_ERROR_COND INCLUDE
 
@@ -734,20 +735,10 @@ http[ \t]+headers/[ \t\r\n\[] {
                     return SERVICENAME;
                   }
 
-  \"[^\000-\037\"\n]+\" {
+  {quotedname}    {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
                     return SERVICENAME;
-                  }
-
-  \'[^\000-\037\'\n]+\' {
-                    yylval.string = handle_quoted_string(yytext);
-                    BEGIN(INITIAL);
-                    return SERVICENAME;
-                  }
-
-  [\"]|[\']       {
-                      yyerror("unbalanced quotes");
                   }
 
 }
@@ -770,12 +761,7 @@ http[ \t]+headers/[ \t\r\n\[] {
                     return SERVICENAME;
                   }
 
-  \"[^\000-\037\"\n]+\" {
-                    yylval.string = handle_quoted_string(yytext);
-                    return SERVICENAME;
-                  }
-
-  \'[^\000-\037\'\n]+\' {
+  {quotedname}    {
                     yylval.string = handle_quoted_string(yytext);
                     return SERVICENAME;
                   }
@@ -979,20 +965,10 @@ http[ \t]+headers/[ \t\r\n\[] {
                     return STRINGNAME;
                   }
 
-  \"{str}\"       {
+  {quotedname}    {
                     yylval.string = handle_quoted_string(yytext);
                     BEGIN(INITIAL);
                     return STRINGNAME;
-                  }
-
-  \'{str}\'       {
-                    yylval.string = handle_quoted_string(yytext);
-                    BEGIN(INITIAL);
-                    return STRINGNAME;
-                  }
-
-  [\"\']          {
-                      yyerror("unbalanced quotes");
                   }
 
 }
@@ -1009,12 +985,12 @@ http[ \t]+headers/[ \t\r\n\[] {
                         lineno++;
                 }
 
-        ([^\r\n\[\] \t,]+) {
+        [^\r\n\[\] \t,"'][^\r\n\[\] \t,]* {
                         yylval.string = Str_dup(yytext);
                         return HOSTGROUPNAME;
                 }
 
-        (({ws}?["][^"]+["])|({ws}?['][^']+['])) {
+        {quotedname} {
                         yylval.string = Str_unquote(Str_dup(yytext));
                         return HOSTGROUPNAME;
                 }
@@ -1029,6 +1005,10 @@ http[ \t]+headers/[ \t\r\n\[] {
                 }
 
 }
+
+<SERVICE_COND,DEPEND_COND,STRING_COND,HOSTGROUP_COND>[\"\'] {
+                      yyerror("unbalanced quotes");
+                  }
 
 <EVERY_COND>{
 
