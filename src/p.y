@@ -740,7 +740,11 @@ setlimits       : SET LIMITS '{' limitlist '}'
                 ;
 
 limitlist       : /* EMPTY */
-                | limitlist limit
+                | limitlist limit optcomma
+                ;
+
+optcomma        : /* EMPTY */
+                | ','
                 ;
 
 limit           : SENDEXPECTBUFFER ':' NUMBER unit {
@@ -1009,7 +1013,13 @@ ssl             : SSLTOKEN {
                 ;
 
 ssloptionlist   : /* EMPTY */
-                | ssloptionlist ssloption
+                | ssloptionlist ssloption optcomma
+                | ssloptionlist sslversions
+                ;
+
+sslversions     : VERSIONOPT ':' sslversionlist {
+                        sslset.flags = SSL_Enabled;
+                  }
                 ;
 
 ssloption       : VERIFY ':' ENABLE {
@@ -1027,9 +1037,6 @@ ssloption       : VERIFY ':' ENABLE {
                 | SELFSIGNED ':' REJECTOPT {
                         sslset.flags = SSL_Enabled;
                         sslset.allowSelfSigned = false;
-                  }
-                | VERSIONOPT ':' sslversionlist {
-                        sslset.flags = SSL_Enabled;
                   }
                 | CIPHER ':' STRING {
                         FREE(sslset.ciphers);
@@ -1103,7 +1110,7 @@ checksumoperator : /* EMPTY */
                  ;
 
 sslversionlist  : /* EMPTY */
-                | sslversionlist sslversion
+                | sslversionlist sslversion optcomma
                 ;
 
 sslversion      : SSLV2 {
@@ -1212,6 +1219,7 @@ setmailformat   : SET MAILFORMAT '{' formatoptionlist '}' {
 
 mailserverlist  : mailserver
                 | mailserverlist mailserver
+                | mailserverlist ',' mailserver
                 ;
 
 mailserver      : STRING mailserveroptlist {
@@ -1701,23 +1709,32 @@ connectionopt   : ip
                 | sslexpire
                 ;
 
-connectionurl   : IF FAILED URL URLOBJECT connectionurloptlist rate1 THEN action1 recovery_success {
+connectionurl   : IF FAILED urltest rate1 THEN action1 recovery_success {
                         yydeprecated("'if failed url' is deprecated, use 'if failed port' with 'protocol http' or 'protocol https' instead");
                         portset.check_invers = false;
                         portset.responsetime.operator = responsetimeset.operator;
                         portset.responsetime.limit = responsetimeset.limit;
-                        prepare_urlrequest($<url>4);
-                        addeventaction(&(portset).action, $<number>8, $<number>9);
+                        prepare_urlrequest($<url>3);
+                        addeventaction(&(portset).action, $<number>6, $<number>7);
                         addport(&(current->portlist), &portset);
                   }
-                | IF SUCCEEDED URL URLOBJECT connectionurloptlist rate1 THEN action1 recovery_failure {
+                | IF SUCCEEDED urltest rate1 THEN action1 recovery_failure {
                         yydeprecated("'if succeeded url' is deprecated, use 'if succeeded port' with 'protocol http' or 'protocol https' instead");
                         portset.check_invers = true;
                         portset.responsetime.operator = responsetimeset.operator;
                         portset.responsetime.limit = responsetimeset.limit;
-                        prepare_urlrequest($<url>4);
-                        addeventaction(&(portset).action, $<number>8, $<number>9);
+                        prepare_urlrequest($<url>3);
+                        addeventaction(&(portset).action, $<number>6, $<number>7);
                         addport(&(current->portlist), &portset);
+                  }
+                ;
+
+/* The parentheses are kept for backward compatibility, the manual had them until 2014 */
+urltest         : URL URLOBJECT connectionurloptlist {
+                        $<url>$ = $2;
+                  }
+                | '(' URL URLOBJECT connectionurloptlist ')' connectionurloptlist {
+                        $<url>$ = $3;
                   }
                 ;
 
@@ -2476,8 +2493,8 @@ alertmail       : ALERT MAILADDR { $<string>$ = $2; }
 noalertmail     : NOALERT MAILADDR { $<string>$ = $2; }
                 ;
 
-eventoptionlist : eventoption
-                | eventoptionlist eventoption
+eventoptionlist : eventoption optcomma
+                | eventoptionlist eventoption optcomma
                 ;
 
 eventoption     : ACTION          { EventSet_setClass(&mailset.events, EventClass_Action); }
@@ -2616,9 +2633,16 @@ hostgroups      : HOSTGROUPS '[' hostgrouplist ']'
                 ;
 
 hostgrouplist   : /* EMPTY */
-                | hostgrouplist HOSTGROUPNAME {
-                        addhostgroup($2);
-                 }
+                | hostgroupnames
+                ;
+
+hostgroupnames  : hostgroupname
+                | hostgroupnames ',' hostgroupname
+                ;
+
+hostgroupname   : HOSTGROUPNAME {
+                        addhostgroup($1);
+                  }
                 ;
 
 
@@ -2626,7 +2650,7 @@ depend          : DEPENDS dependlist
                 ;
 
 dependlist      : dependant
-                | dependlist dependant
+                | dependlist ',' dependant
                 ;
 
 dependant       : SERVICENAME { adddependant($<string>1); }

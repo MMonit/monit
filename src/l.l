@@ -123,7 +123,6 @@ static char *_unfold(char *s);
 %}
 
 ws             [ \r\t]+
-wws            [ \r\t;,()]+
 number         [0-9]+
 real           [0-9]+([.][0-9]+)?
 str            [^\000-\041@:{}"';(),%]+
@@ -181,7 +180,7 @@ headervalue    \"[^"]*\"|'[^']*'|([^"' \t\r\n\],][^\r\n\],]*)?
 
 %%
 
-{wws}             { /* Wide white space */ }
+{ws}              { /* EMPTY */ }
 (#.*)?\\?\n?      { lineno++; }
 
 is                {/* EMPTY */}
@@ -755,10 +754,15 @@ http[ \t]+headers/[ \t\r\n\[] {
 
 <DEPEND_COND>{
 
-  {wws}           ;
+  {ws}            ;
 
-  {wws}?[\n]{wws}? {
+  [\n]            {
                     lineno++;
+                  }
+
+  [ \t\r\n]*","[ \t\r\n]* {
+                    steplinenobycr(yytext);
+                    return ',';
                   }
 
   {str}           {
@@ -995,7 +999,11 @@ http[ \t]+headers/[ \t\r\n\[] {
 
 <HOSTGROUP_COND>{
 
-        {wws}   ;
+        {ws}    ;
+
+        ","     {
+                        return ',';
+                }
 
         [\n]    {
                         lineno++;
@@ -1056,7 +1064,7 @@ http[ \t]+headers/[ \t\r\n\[] {
 
 <HTTP_HEADER_COND>{
 
-        {wws}   ;
+        [ \r\t,]+ ;
 
         [\n]    {
                         lineno++;
@@ -1084,7 +1092,7 @@ http[ \t]+headers/[ \t\r\n\[] {
                         }
                 }
 
-        [^ \t\r\n;,()\[\]:]+ {
+        [^ \t\r\n,\[\]:]+ {
                         BEGIN(HTTP_HEADER_ERROR_COND);
                         yytext[strcspn(yytext, "=")] = 0; // What follows a '=' can be a credential, keep it out of the message
                         yyerror("invalid HTTP header list format");

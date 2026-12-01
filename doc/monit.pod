@@ -327,7 +327,8 @@ decimal digit sequences) and I<strings>. Strings can be either
 quoted or unquoted. A quoted string is bounded by double quotes
 and may contain whitespace (and quoted digits are treated as a
 string). An unquoted string is any whitespace-delimited token,
-containing characters and/or numbers.
+containing characters and/or numbers. An unquoted string cannot
+contain a quote or any of the characters ! @ : % , ; ( ) { }.
 
 On a semantic level, the control file consists of three types of
 entries:
@@ -3725,7 +3726,7 @@ TCP/UDP port test syntax:
     [<SSL|TLS> [with options {...}]
     [CERTIFICATE CHECKSUM [MD5|SHA1|SHA256] string]
     [CERTIFICATE VALID for number DAYS]
-    [PROTOCOL protocol | <SEND|EXPECT> "string",...]
+    [PROTOCOL protocol | <SEND|EXPECT> "string" ...]
     [RESPONSETIME operator number <MILLISECONDS|SECONDS>]
     [TIMEOUT number SECONDS]
     [RETRY number]
@@ -3736,7 +3737,7 @@ Unix socket test syntax:
  IF <FAILED|SUCCEEDED>
     <UNIXSOCKET path>
     [TYPE <TCP|UDP>]
-    [PROTOCOL protocol | <SEND|EXPECT> "string",...]
+    [PROTOCOL protocol | <SEND|EXPECT> "string" ...]
     [RESPONSETIME operator number <MILLISECONDS|SECONDS>]
     [TIMEOUT number SECONDS]
     [RETRY number]
