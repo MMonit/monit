@@ -461,7 +461,13 @@ statement       : setalert
                 | setlimits
                 | setonreboot
                 | setfips
-                | checkproc optproclist
+                | service {
+                        addservice(current);
+                        current = NULL;
+                  }
+                ;
+
+service         : checkproc optproclist
                 | checkfile optfilelist
                 | checkfilesys optfilesyslist
                 | checkdir optdirlist
@@ -1511,12 +1517,11 @@ checkhost       : CHECKHOST SERVICENAME ADDRESS STRING {
                 ;
 
 checknet        : CHECKNET SERVICENAME ADDRESS STRING {
-                        if (Link_isGetByAddressSupported()) {
-                                createservice(Service_Net, $<string>2, $4, check_net);
+                        createservice(Service_Net, $<string>2, $4, check_net);
+                        if (Link_isGetByAddressSupported())
                                 current->inf.net->stats = Link_createForAddress($4);
-                        } else {
+                        else
                                 yyerror2("Network monitoring by IP address is not supported on this platform, please use 'check network <foo> with interface <bar>' instead");
-                        }
                   }
                 | CHECKNET SERVICENAME INTERFACE STRING {
                         createservice(Service_Net, $<string>2, $4, check_net);
@@ -1593,10 +1598,8 @@ argumentlist    : arguments ARGEND
                                 addargument(Str_dup(yytext));
                                 yyclearin;
                         }
-                        if (command && command->length > 1) {
-                                Log_error("%s:%i: A program with arguments must be quoted -- unexpected argument '%s'\n", currentfile, argumentlineno, command->arg[1]);
-                                cfg_errflag++;
-                        }
+                        if (command && command->length > 1)
+                                yyerror2("A program with arguments must be quoted -- unexpected argument '%s'", command->arg[1]);
                   }
                 ;
 
@@ -3938,12 +3941,6 @@ static void postparse(void) {
 
         yyruleloc.line = 0; // No statement is being read from here on
 
-        /* If defined - add the last service to the service list */
-        if (current) {
-                addservice(current);
-                current = NULL;
-        }
-
         /* Check that we do not start monit in daemon mode without having a poll time */
         if (Run.polltime <= 0 && ((Run.flags & Run_Daemon) || (Run.flags & Run_Foreground))) {
                 yyerror2("Poll time is invalid or not defined. Please define poll time in the control file\nas a number (> 0) or use the -d option when starting monit");
@@ -4054,8 +4051,7 @@ static char *_htmlEscapeName(const char *name) {
 
 
 /*
- * Create a new service object and add any current objects to the
- * service list.
+ * Create a new service object, the current service
  */
 static Service_T createservice(Service_Type type, char *name, char *value, State_Type (*check)(Service_T s)) {
         assert(name);
@@ -4064,9 +4060,6 @@ static Service_T createservice(Service_Type type, char *name, char *value, State
         // Also written as text in the XML for M/Monit, where a '<' ends it
         if (type == Service_System && strchr(name, '<'))
                 yyerror2("The system service name must not contain '<'");
-
-        if (current)
-                addservice(current);
 
         NEW(current);
         current->type = type;
@@ -4137,15 +4130,13 @@ static void addservice(Service_T s) {
                 case Service_Host:
                         // Verify that a remote service has a port or an icmp list
                         if (! s->portlist && ! s->icmplist) {
-                                Log_error("'check host' statement is incomplete: Please specify a port number to test\n or an icmp test at the remote host: '%s'\n", s->name);
-                                cfg_errflag++;
+                                yyerror2("'check host %s' is incomplete: Please add a port or an icmp test", s->name);
                         }
                         break;
                 case Service_Program:
                         // Verify that a program test has a status test
                         if (! s->statuslist && ! s->matchlist && ! s->outputchangelist) {
-                                Log_error("'check program %s' is incomplete: Please add a 'status' or 'content' test\n", s->name);
-                                cfg_errflag++;
+                                yyerror2("'check program %s' is incomplete: Please add a 'status' or 'content' test", s->name);
                         }
                         char program[PATH_MAX];
                         Str_copy(program, s->program->args->arg[0], sizeof(program));
@@ -4164,8 +4155,7 @@ static void addservice(Service_T s) {
                                 // Set environment
                                 Command_setEnv(s->program->C, "MONIT_SERVICE", s->name);
                         } else {
-                                Log_error("A 'check program' statement requires the program to exist '%s'\n", program);
-                                cfg_errflag++;
+                                yyerror2("A 'check program' statement requires the program to exist '%s'", program);
                         }
                         break;
                 case Service_Net:
@@ -5892,7 +5882,7 @@ static void check_name(char *name) {
                 yyerror2("Service name %s", error);
                 return;
         }
-        if (Service_exists(name) || (current && IS(name, current->name)))
+        if (Service_exists(name))
                 yyerror2("Service name conflict, %s already defined", name);
         if (name && *name == '/')
                 yyerror2("Service name '%s' must not start with '/'", name);
@@ -5930,6 +5920,13 @@ static void check_depend(void) {
         bool found_some;          /* last iteration found anything new ?                    */
         depend_list = NULL;            /* depend_list will be the topological sorted Service_List */
 
+        for (Service_T s = Service_List; s; s = s->next)
+                for (Dependant_T d = s->dependantlist; d; d = d->next)
+                        if (! Service_exists(d->dependant))
+                                yyerror2("Depending service '%s' is not defined in the control file", d->dependant);
+        if (cfg_errflag)
+                return;
+
         do {
                 done = true;
                 found_some = false;
@@ -5941,10 +5938,6 @@ static void check_depend(void) {
                         depends_on = NULL;
                         for (d = s->dependantlist; d; d = d->next) {
                                 Service_T dp = Service_get(d->dependant);
-                                if (! dp) {
-                                        Log_error("Depending service '%s' is not defined in the control file\n", d->dependant);
-                                        exit(1);
-                                }
                                 if (! dp->visited) {
                                         depends_on = dp;
                                 }
@@ -5961,8 +5954,8 @@ static void check_depend(void) {
 
         if (! done) {
                 assert(depends_on);
-                Log_error("Found a depend loop in the control file involving the service '%s'\n", depends_on->name);
-                exit(1);
+                yyerror2("Found a depend loop in the control file involving the service '%s'", depends_on->name);
+                return;
         }
 
         assert(depend_list);
