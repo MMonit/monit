@@ -15,6 +15,34 @@
  */
 
 
+// A plain left to right replace of each a in s with b, written to out
+static void _replaced(char *out, const char *s, const char *a, const char *b) {
+        size_t alen = strlen(a), blen = strlen(b);
+        while (*s) {
+                if (strncmp(s, a, alen) == 0) {
+                        memcpy(out, b, blen);
+                        out += blen;
+                        s += alen;
+                } else {
+                        *out++ = *s++;
+                }
+        }
+        *out = 0;
+}
+
+
+// The i-th string over "ab", shortest first: "", "a", "b", "aa", "ba", ...
+static char *_word(char *word, int i) {
+        int n = 0;
+        for (; i >= (1 << n); n++)
+                i -= 1 << n;
+        for (int j = 0; j < n; j++)
+                word[j] = "ab"[(i >> j) & 1];
+        word[n] = 0;
+        return word;
+}
+
+
 int main(void) {
 
         Bootstrap(); // Need to initialize library
@@ -393,7 +421,8 @@ int main(void) {
                 TRY
                 {
                         Str_match(invalid_pattern, valid_email1);
-                        assert(false);
+                        fprintf(stderr, "Invalid regex test failed\n");
+                        exit(1);
                 }
                 CATCH(AssertException)
                 {
@@ -525,6 +554,83 @@ int main(void) {
                 assert(! Str_isUTF8(NULL));
         }
         printf("=> Test21: OK\n\n");
+
+        printf("=> Test22: Str_replace\n");
+        {
+                static const struct { const char *s, *a, *b, *replaced; } strings[] = {
+                        // Not longer
+                        {"one two three", "two", "2", "one 2 three"},
+                        {"one two three", "two", "TWO", "one TWO three"},
+                        {"one two three", "one ", "", "two three"},
+                        {"aXbXc", "X", "", "abc"},
+                        {"abc", "abc", "", ""},
+                        // Longer
+                        {"one & two & three", "&", "&amp;", "one &amp; two &amp; three"},
+                        {"$HOST", "$HOST", "www.tildeslash.com", "www.tildeslash.com"},
+                        {"a\nb\n", "\n", "\r\n", "a\r\nb\r\n"},
+                        {"abab", "ab", "xyz", "xyzxyz"},
+                        // What is put in is not searched again, so b may contain a
+                        {"a.b", ".", "..", "a..b"},
+                        {"aa", "a", "aa", "aaaa"},
+                        {"abc", "abc", "abcabc", "abcabc"},
+                        // Matches are found from the left and do not overlap
+                        {"aaa", "aa", "b", "ba"},
+                        {"aaa", "aa", "bbb", "bbba"},
+                        {"ababa", "aba", "X", "Xba"},
+                        {"ababa", "aba", "XXXX", "XXXXba"},
+                        // No match: not there, cut short by the end, longer than s, another case
+                        {"abc", "x", "y", "abc"},
+                        {"abcab", "abd", "x", "abcab"},
+                        {"ab", "abc", "x", "ab"},
+                        {"abc", "ABC", "x", "abc"},
+                };
+                for (size_t i = 0; i < sizeof(strings) / sizeof(strings[0]); i++) {
+                        char *s = Str_dup(strings[i].s);
+                        assert(Str_replace(&s, strings[i].a, strings[i].b) == s);
+                        assert(Str_isByteEqual(s, strings[i].replaced));
+                        FREE(s);
+                }
+                // Nothing to replace: *s is returned as it is
+                char *s = NULL;
+                assert(Str_replace(&s, "a", "b") == NULL);
+                char *t = s = Str_dup("");
+                assert(Str_replace(&s, "a", "b") == t && ! *s);
+                FREE(s);
+                t = s = Str_dup("abc");
+                assert(Str_replace(&s, NULL, "x") == t);
+                assert(Str_replace(&s, "", "x") == t);
+                assert(Str_replace(&s, "b", NULL) == t);
+                assert(Str_isByteEqual(s, "abc"));
+                FREE(s);
+                bool thrown = false;
+                TRY
+                {
+                        Str_replace(NULL, "a", "b");
+                }
+                CATCH(AssertException)
+                {
+                        thrown = true;
+                }
+                END_TRY;
+                assert(thrown);
+                // Every string of up to 7 characters over "ab" and every a of up to 3: as a
+                // plain replace, and in the same block unless the result is longer
+                static const char *b[] = {"", "x", "xy", "xyz", "xyzxyz", "a", "ab", "bab", "aaaa"};
+                for (int i = 0; i < 255; i++) {
+                        for (int j = 1; j < 15; j++) {
+                                for (size_t k = 0; k < sizeof(b) / sizeof(b[0]); k++) {
+                                        char text[8], a[4], expected[STRLEN];
+                                        _replaced(expected, _word(text, i), _word(a, j), b[k]);
+                                        char *r = Str_dup(text), *before = r;
+                                        assert(Str_replace(&r, a, b[k]) == r);
+                                        assert(Str_isByteEqual(r, expected));
+                                        assert(r == before || strlen(expected) > strlen(text));
+                                        FREE(r);
+                                }
+                        }
+                }
+        }
+        printf("=> Test22: OK\n\n");
 
         printf("============> Str Tests: OK\n\n");
         return 0;

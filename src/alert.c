@@ -105,41 +105,41 @@ static void _substitute(Mail_T m, Event_T e) {
         assert(e);
 
         if (Str_sub(m->from->name, "$HOST"))
-                Util_replaceString(&m->from->name, "$HOST", _getFQDNhostname(m->host));
+                Str_replace(&m->from->name, "$HOST", _getFQDNhostname(m->host));
         if (Str_sub(m->from->address, "$HOST"))
-                Util_replaceString(&m->from->address, "$HOST", _getFQDNhostname(m->host));
+                Str_replace(&m->from->address, "$HOST", _getFQDNhostname(m->host));
 
-        Util_replaceString(&m->subject, "$HOST", Run.system->name);
-        Util_replaceString(&m->message, "$HOST", Run.system->name);
+        Str_replace(&m->subject, "$HOST", Run.system->name);
+        Str_replace(&m->message, "$HOST", Run.system->name);
 
         char timestamp[26];
         Time_localStr(e->collected.tv_sec, timestamp);
-        Util_replaceString(&m->subject, "$DATE", timestamp);
-        Util_replaceString(&m->message, "$DATE", timestamp);
+        Str_replace(&m->subject, "$DATE", timestamp);
+        Str_replace(&m->message, "$DATE", timestamp);
 
-        Util_replaceString(&m->subject, "$SERVICE", e->source->name);
-        Util_replaceString(&m->message, "$SERVICE", e->source->name);
+        Str_replace(&m->subject, "$SERVICE", e->source->name);
+        Str_replace(&m->message, "$SERVICE", e->source->name);
 
         const char *description = Event_description(e);
-        Util_replaceString(&m->subject, "$EVENT", description);
-        Util_replaceString(&m->message, "$EVENT", description);
+        Str_replace(&m->subject, "$EVENT", description);
+        Str_replace(&m->message, "$EVENT", description);
 
         const char *message = NVLSTR(e->message);
-        Util_replaceString(&m->subject, "$DESCRIPTION", message);
-        Util_replaceString(&m->message, "$DESCRIPTION", message);
+        Str_replace(&m->subject, "$DESCRIPTION", message);
+        Str_replace(&m->message, "$DESCRIPTION", message);
 
         const char *action = Event_actionDescription(e);
-        Util_replaceString(&m->subject, "$ACTION", action);
-        Util_replaceString(&m->message, "$ACTION", action);
+        Str_replace(&m->subject, "$ACTION", action);
+        Str_replace(&m->message, "$ACTION", action);
 }
 
 
 static void _escape(Mail_T m) {
         // replace bare linefeed
-        Util_replaceString(&m->message, "\r\n", "\n");
-        Util_replaceString(&m->message, "\n", "\r\n");
+        Str_replace(&m->message, "\r\n", "\n");
+        Str_replace(&m->message, "\n", "\r\n");
         // escape ^.
-        Util_replaceString(&m->message, "\n.", "\n..");
+        Str_replace(&m->message, "\n.", "\n..");
         // drop any CR|LF from the subject
         Str_chomp(m->subject);
 }

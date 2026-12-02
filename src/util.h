@@ -35,28 +35,6 @@
 
 
 /**
- * Replace all occurrences of the sub-string old in the string src
- * with the sub-string new. The method is case sensitive for the
- * sub-strings new and old. The string parameter src must be an
- * allocated string, not a character array.
- * @param src An allocated string reference (e.g. &string)
- * @param old The old sub-string
- * @param new The new sub-string
- * @return src where all occurrences of the old sub-string are
- * replaced with the new sub-string.
- */
-char *Util_replaceString(char **src, const char *old, const char *new);
-
-
-/**
- * Count the number the sub-string word occurs in s.
- * @param s The String to search for word in
- * @param word The sub-string to count in s
- */
-size_t Util_countWords(const char *s, const char *word);
-
-
-/**
  * Exchanges \escape sequences in a string
  * @param buf A string
  * @return String, or NULL if unbalanced escape sequence was found

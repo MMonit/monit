@@ -297,52 +297,6 @@ static Auth_T PAMcheckUserGroup(const char *uname) {
 /* ------------------------------------------------------------------ Public */
 
 
-char *Util_replaceString(char **src, const char *old, const char *new) {
-        assert(src);
-        assert(*src);
-        assert(old);
-        assert(new);
-
-        size_t i = Util_countWords(*src, old);
-        if (i) {
-                size_t l = strlen(old);
-                size_t new_len = strlen(new);
-                size_t d;
-                if (new_len > l) {
-                        d = (new_len - l) * i;
-                } else {
-                        d = 0;
-                }
-                char *buf = CALLOC(sizeof(char), strlen(*src) + d + 1);
-                char *p;
-                char *q = *src;
-                *buf = 0;
-                while ((p = strstr(q, old))) {
-                        *p = 0;
-                        strcat(buf, q);
-                        strcat(buf, new);
-                        p += l;
-                        q = p;
-                }
-                strcat(buf, q);
-                FREE(*src);
-                *src = buf;
-        }
-        return *src;
-}
-
-
-size_t Util_countWords(const char *s, const char *word) {
-        size_t i = 0;
-        const char *p = s;
-
-        assert(s && word);
-
-        while ((p = strstr(p, word))) { i++;  p++; }
-        return i;
-}
-
-
 char *Util_handleEscapes(char *buf) {
         assert(buf);
 

@@ -112,6 +112,21 @@ static int _charSize(const char *s) {
 }
 
 
+static void _replace(char *out, const char *in, const char *a, size_t alen, const char *b, size_t blen) {
+        do {
+                memcpy(out, b, blen);
+                out += blen;
+                in += alen;
+                const char *next = strstr(in, a);
+                if (out != in)
+                        memmove(out, in, next ? (size_t)(next - in) : strlen(in) + 1);
+                if (next)
+                        out += next - in;
+                in = next;
+        } while (in);
+}
+
+
 /* -------------------------------------------------------- Public Methods */
 
 
@@ -220,6 +235,35 @@ char *Str_replaceChar(char *s, char o, char n) {
                                 *t = n;
         }
         return s;
+}
+
+
+char *Str_replace(char **s, char const* const a, char const* const b) {
+        assert(s);
+        char *t = *s;
+        if (STR_UNDEF(t) || STR_UNDEF(a) || ! b)
+                return t;
+        char *match = strstr(t, a);
+        if (! match)
+                return t;
+        size_t alen = strlen(a);
+        size_t blen = strlen(b);
+        char *in = match;
+        if (blen > alen) {
+                size_t count = 1;
+                const char *last = match;
+                for (const char *p; (p = strstr(last + alen, a)); last = p)
+                        count++;
+                size_t head = (size_t)(match - t);
+                size_t tail = (size_t)(last - match) + strlen(last) + 1;
+                size_t room = count * (blen - alen);
+                RESIZE(t, head + tail + room);
+                *s = t;
+                match = t + head;
+                in = memmove(match + room, match, tail);
+        }
+        _replace(match, in, a, alen, b, blen);
+        return t;
 }
 
 

@@ -150,6 +150,34 @@ char *Str_replaceChar(char *s, char o, char n);
 
 
 /**
+ * Replaces all occurrences of `a` in the string `*s` with `b`. The search
+ * is *case-sensitive*. Matches are found from the start of the string and
+ * do not overlap, and what is put in is not searched again, so `b` may
+ * contain `a`. Examples:
+ * ```
+ * char *s = Str_dup("one & two & three");
+ * Str_replace(&s, "&", "&amp;") -> "one &amp; two &amp; three"
+ * Str_replace(&s, " &amp;", "") -> "one two three"
+ * ```
+ * If `b` is not longer than `a`, the replacement is done in-place.
+ * Otherwise the string is resized once to fit the result and `*s` is set
+ * to its new address, which may differ. The string must therefore be heap
+ * allocated: it is an unchecked error if it is not, or if `a` or `b` is a
+ * part of it.
+ *
+ * @param s The address of the string to modify
+ * @param a The sub-string to replace
+ * @param b The string to replace `a` with
+ * @return `*s`. If there is nothing to replace it is returned as it is:
+ * when `a` is not found, when `*s` or `a` is NULL or the empty string,
+ * and when `b` is NULL
+ * @exception MemoryException if allocation failed
+ * @exception AssertException if s is NULL
+ */
+char *Str_replace(char **s, char const* const a, char const* const b);
+
+
+/**
  * Returns true if `a` starts with `b`. The test is *case-insensitive*
  * but depends on all characters in the two strings being translatable
  * in the current locale.

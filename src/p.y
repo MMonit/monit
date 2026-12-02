@@ -1536,7 +1536,7 @@ checksystem     : CHECKSYSTEM SERVICENAME {
                                 if (gethostname(hostname, sizeof(hostname))) {
                                         yyerror2("System hostname error -- %s", STRERROR);
                                 } else {
-                                        Util_replaceString(&servicename, "$HOST", hostname);
+                                        Str_replace(&servicename, "$HOST", hostname);
                                 }
                         }
                         Run.system = createservice(Service_System, servicename, NULL, check_system); // The name given in the 'check system' statement overrides system hostname
