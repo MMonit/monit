@@ -149,6 +149,13 @@ __attribute__((format (printf, 2, 3))) static void _send(T S, const char *data, 
 }
 
 
+static void _sendCredential(T S, const char *command, const char *credential) {
+        DEBUG("SMTP -> %s****\n", command);
+        if (Socket_print(S->socket, "%s%s\r\n", command, credential) <= 0)
+                THROW(IOException, "Error sending data to the mailserver -- %s", STRERROR);
+}
+
+
 static void _receive(T S, int code, void (*callback)(T S, const char *line)) {
         int status = 0;
         char line[RECV_BUFFER];
@@ -250,10 +257,10 @@ void SMTP_auth(T S, const char *username, const char *password) {
                 int len = snprintf(buffer, STRLEN, "%c%s%c%s", '\0', username, '\0', password);
                 if (len >= STRLEN)
                         THROW(AssertException, "SMTP credentials too long -- max %d characters combined", STRLEN - 3);
-                char *b64 = encode_base64(len, (unsigned char *)buffer);
+                char *b64 = base64_encode(len, (unsigned char *)buffer);
                 TRY
                 {
-                        _send(S, "AUTH PLAIN %s\r\n", b64);
+                        _sendCredential(S, "AUTH PLAIN ", b64);
                         _receive(S, 235, NULL);
                 }
                 FINALLY
@@ -265,10 +272,10 @@ void SMTP_auth(T S, const char *username, const char *password) {
                 _send(S, "AUTH LOGIN\r\n");
                 _receive(S, 334, NULL);
                 strncpy(buffer, username, sizeof(buffer) - 1);
-                char *username_b64 = encode_base64(strlen(buffer), (unsigned char *)buffer);
+                char *username_b64 = base64_encode(strlen(buffer), (unsigned char *)buffer);
                 TRY
                 {
-                        _send(S, "%s\r\n", username_b64);
+                        _sendCredential(S, "", username_b64);
                         _receive(S, 334, NULL);
                 }
                 FINALLY
@@ -277,10 +284,10 @@ void SMTP_auth(T S, const char *username, const char *password) {
                 }
                 END_TRY;
                 strncpy(buffer, password, sizeof(buffer) - 1);
-                char *password_b64 = encode_base64(strlen(buffer), (unsigned char *)buffer);
+                char *password_b64 = base64_encode(strlen(buffer), (unsigned char *)buffer);
                 TRY
                 {
-                        _send(S, "%s\r\n", password_b64);
+                        _sendCredential(S, "", password_b64);
                         _receive(S, 235, NULL);
                 }
                 FINALLY
