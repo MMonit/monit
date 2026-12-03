@@ -857,7 +857,7 @@ static bool basic_authenticate(HttpRequest req) {
         char buf[STRLEN] = {0};
         strncpy(buf, &credentials[6], sizeof(buf) - 1);
         char uname[STRLEN] = {0};
-        if (decode_base64((unsigned char *)uname, buf) <= 0) {
+        if (base64_decode((unsigned char *)uname, buf) <= 0) {
                 Log_debug("HttpRequest: access denied -- client [%s]: invalid Authorization header\n", NVLSTR(Socket_getRemoteHost(req->S)));
                 return false;
         }

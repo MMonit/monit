@@ -1199,7 +1199,7 @@ char *Util_getBasicAuthHeader(char *username, char *password) {
                 return NULL;
 
         snprintf(buf, STRLEN, "%s:%s", username, password ? password : "");
-        if (! (b64 = encode_base64(strlen(buf), (unsigned char *)buf)) ) {
+        if (! (b64 = base64_encode(strlen(buf), (unsigned char *)buf)) ) {
                 Log_error("Failed to base64 encode authentication header\n");
                 return NULL;
         }

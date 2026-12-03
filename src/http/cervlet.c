@@ -820,7 +820,7 @@ static void printFavicon(HttpResponse res) {
 
         if (! favicon) {
                 favicon = CALLOC(sizeof(unsigned char), strlen(FAVICON_ICO));
-                l = decode_base64(favicon, FAVICON_ICO);
+                l = base64_decode(favicon, FAVICON_ICO);
         }
         if (l) {
                 res->is_committed = true;
