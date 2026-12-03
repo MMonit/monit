@@ -602,7 +602,7 @@ int main(void) {
                 assert(Str_replace(&s, "b", NULL) == t);
                 assert(Str_isByteEqual(s, "abc"));
                 FREE(s);
-                bool thrown = false;
+                volatile bool thrown = false;
                 TRY
                 {
                         Str_replace(NULL, "a", "b");

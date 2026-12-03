@@ -240,7 +240,7 @@ static bool PAMcheckPasswd(const char *login, const char *passwd) {
                 &user_info
         };
 
-        if ((rv = pam_start("monit", login, &conv, &pamh) != PAM_SUCCESS)) {
+        if ((rv = pam_start("monit", login, &conv, &pamh)) != PAM_SUCCESS) {
                 DEBUG("PAM authentication start failed -- %d\n", rv);
                 return false;
         }
