@@ -52,6 +52,10 @@ Fixed: GitHub issue #5: The IMAP protocol test with STARTTLS (IMAPS on port 143)
 Fixed: The MySQL protocol test with TLS (MYSQLS) failed with "SSL connection error ... wrong version number" if an SSL
        option ("with ssl options {...}", "certificate valid > ..." or "certificate checksum ...") was written after
        "protocol mysqls" in the statement. The order of the options no longer matters.
+       
+Fixed: PAM: With more than one "allow @group" line in "set httpd", Monit could refuse a user on FreeBSD and on
+       Linux with musl libc (Alpine). It happened to a user whose primary group was on the second or a later
+       line. Monit now finds the user by any of the lines.
 
 
 Version 6.1.0

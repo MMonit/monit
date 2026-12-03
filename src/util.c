@@ -215,6 +215,8 @@ static int PAMquery(int num_msg, const struct pam_message **msg, struct pam_resp
 
                         default:
                                 /* Something strange... */
+                                for (int j = 0; j < i; j++)
+                                        FREE(response[j].resp);
                                 FREE(response);
                                 return PAM_CONV_ERR;
                 }
@@ -258,36 +260,24 @@ static bool PAMcheckPasswd(const char *login, const char *passwd) {
  * Check whether the user is member of allowed groups
  */
 static Auth_T PAMcheckUserGroup(const char *uname) {
-        Auth_T c = Run.httpd.credentials;
-        struct passwd *pwd = NULL;
-        struct group  *grp = NULL;
-
         assert(uname);
-
-        if (! (pwd = getpwnam(uname)))
+        struct passwd *pwd = getpwnam(uname);
+        if (! pwd)
                 return NULL;
-
-        if (! (grp = getgrgid(pwd->pw_gid)))
-                return NULL;
-
-        while (c) {
+        gid_t gid = pwd->pw_gid;
+        for (Auth_T c = Run.httpd.credentials; c; c = c->next) {
                 if (c->groupname) {
-                        struct group *sgrp = NULL;
-
-                        /* check for primary group match */
-                        if (IS(c->groupname, grp->gr_name))
-                                return c;
-
-                        /* check secondary groups match */
-                        if ((sgrp = getgrnam(c->groupname))) {
-                                char **g = NULL;
-
-                                for (g = sgrp->gr_mem; *g; g++)
+                        struct group *grp = getgrnam(c->groupname);
+                        if (grp) {
+                                /* check for primary group match */
+                                if (grp->gr_gid == gid)
+                                        return c;
+                                /* check secondary groups match */
+                                for (char **g = grp->gr_mem; *g; g++)
                                         if (IS(*g, uname))
                                                 return c;
                         }
                 }
-                c = c->next;
         }
         return NULL;
 }
