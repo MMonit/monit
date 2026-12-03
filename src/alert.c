@@ -135,11 +135,17 @@ static void _substitute(Mail_T m, Event_T e) {
 
 
 static void _escape(Mail_T m) {
-        // replace bare linefeed
+        // replace bare CR and linefeed
         Str_replace(&m->message, "\r\n", "\n");
+        Str_replace(&m->message, "\r", "\n");
         Str_replace(&m->message, "\n", "\r\n");
         // escape ^.
         Str_replace(&m->message, "\n.", "\n..");
+        if (STR_DEF(m->message) && *m->message == '.') {
+                char *message = Str_cat(".%s", m->message);
+                FREE(m->message);
+                m->message = message;
+        }
         // drop any CR|LF from the subject
         Str_chomp(m->subject);
 }
