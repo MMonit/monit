@@ -28,7 +28,29 @@
 
 #include "config.h"
 
-size_t decode_base64(unsigned char *dest, const char *src);
-char  *encode_base64(size_t size, unsigned char *src);
+
+/**
+ * Decode the base64 encoded string 'src' into the memory pointed to by
+ * 'dest'. The dest buffer is <b>not</b> NUL terminated. Characters that
+ * are not base64 are skipped.
+ * @param dest Pointer to memory for holding the decoded data. It must
+ * have room for 3 bytes for every 4 characters of src, rounded up to a
+ * whole group: (strlen(src) + 3) / 4 * 3
+ * @param src A base64 encoded string.
+ * @return the number of bytes written to dest, 0 if src is NULL or has
+ * no base64 characters
+ */
+size_t base64_decode(unsigned char *dest, const char *src);
+
+
+/**
+ * Base64 encode 'size' bytes of 'src'. The caller must free the
+ * returned string.
+ * @param size The number of bytes in src to encode. If 0, src is taken
+ * as a string and its length is used
+ * @param src The data to encode
+ * @return the encoded string, or NULL if src is NULL
+ */
+char  *base64_encode(size_t size, unsigned char *src);
 
 #endif

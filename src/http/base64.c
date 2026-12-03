@@ -53,7 +53,7 @@
 /**
  * Base64 encode one byte
  */
-static char encode(unsigned char u) {
+static char _encode(unsigned char u) {
         if (u < 26)
                 return 'A' + u;
         if (u < 52)
@@ -69,7 +69,7 @@ static char encode(unsigned char u) {
 /**
  * Decode a base64 character
  */
-static unsigned char decode(char c) {
+static unsigned char _decode(char c) {
         if (c >= 'A' && c <= 'Z')
                 return(c - 'A');
         if (c >= 'a' && c <= 'z')
@@ -85,7 +85,7 @@ static unsigned char decode(char c) {
 /**
  * Return true if 'c' is a valid base64 character, otherwise false
  */
-static bool is_base64(char c) {
+static bool _isbase64(char c) {
         return ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || (c == '+') || (c == '/') || (c == '=')) ? true : false;
 }
 
@@ -93,14 +93,7 @@ static bool is_base64(char c) {
 /* ------------------------------------------------------------------ Public */
 
 
-/**
- * Base64 encode and return size data in 'src'. The caller must free the
- * returned string.
- * @param size The size of the data in src
- * @param src The data to be base64 encode
- * @return encoded string otherwise NULL
- */
-char *encode_base64(size_t size, unsigned char *src) {
+char *base64_encode(size_t size, unsigned char *src) {
         if (! src)
                 return NULL;
         if (! size)
@@ -118,14 +111,14 @@ char *encode_base64(size_t size, unsigned char *src) {
                 b5 = ((b1 & 0x3) << 4) | (b2 >> 4);
                 b6 = ((b2 & 0xf) << 2) | (b3 >> 6);
                 b7 = b3 & 0x3f;
-                *p++ = encode(b4);
-                *p++ = encode(b5);
+                *p++ = _encode(b4);
+                *p++ = _encode(b5);
                 if (i + 1 < size)
-                        *p++ = encode(b6);
+                        *p++ = _encode(b6);
                 else
                         *p++ = '=';
                 if (i + 2 < size)
-                        *p++ = encode(b7);
+                        *p++ = _encode(b7);
                 else
                         *p++ = '=';
         }
@@ -133,16 +126,7 @@ char *encode_base64(size_t size, unsigned char *src) {
 }
 
 
-/**
- * Decode the base64 encoded string 'src' into the memory pointed to by
- * 'dest'. The dest buffer is <b>not</b> NUL terminated.
- * @param dest Pointer to memory for holding the decoded string.
- * Must be large enough to receive the decoded string.
- * @param src A base64 encoded string.
- * @return the length of the decoded string if decode
- * succeeded otherwise 0.
- */
-size_t decode_base64(unsigned char *dest, const char *src) {
+size_t base64_decode(unsigned char *dest, const char *src) {
         if (src && *src) {
                 unsigned char *p = dest;
                 size_t k, l = strlen(src) + 1;
@@ -150,7 +134,7 @@ size_t decode_base64(unsigned char *dest, const char *src) {
 
                 /* Ignore non base64 chars as per the POSIX standard */
                 for (k = 0, l = 0; src[k]; k++)
-                        if (is_base64(src[k]))
+                        if (_isbase64(src[k]))
                                 buf[l++] = src[k];
                 for (k = 0; k < l; k += 4) {
                         char c1 = 'A', c2 = 'A', c3 = 'A', c4 = 'A';
@@ -163,10 +147,10 @@ size_t decode_base64(unsigned char *dest, const char *src) {
                                 c3 = buf[k + 2];
                         if (k + 3 < l)
                                 c4 = buf[k + 3];
-                        b1 = decode(c1);
-                        b2 = decode(c2);
-                        b3 = decode(c3);
-                        b4 = decode(c4);
+                        b1 = _decode(c1);
+                        b2 = _decode(c2);
+                        b3 = _decode(c3);
+                        b4 = _decode(c4);
                         *p++ = ((b1 << 2) | (b2 >> 4));
                         if (c3 != '=')
                                 *p++ = (((b2&0xf) << 4) | (b3 >> 2));
