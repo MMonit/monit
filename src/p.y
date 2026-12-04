@@ -4839,7 +4839,7 @@ static void addmatch(Match_T ms, int actionnumber, int linenumber) {
 
         if (reg_return != 0) {
                 char errbuf[STRLEN];
-                regerror(reg_return, ms->regex_comp, errbuf, STRLEN);
+                regerror(reg_return, m->regex_comp, errbuf, STRLEN);
                 if (m->match_path != NULL)
                         yyerror2("Regex '%s' parsing error: %s on line %i of '%s'", ms->match_string, errbuf, linenumber, m->match_path);
                 else
