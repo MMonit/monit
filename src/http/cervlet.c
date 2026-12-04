@@ -752,16 +752,16 @@ static void doPost(HttpRequest req, HttpResponse res) {
         else
                 handle_service_action(req, res);
         if (STR_DEF(req->url)) {
-            // Send a proper status to handle errors
             if (res->status <= 300) {
-                // #1009: Redirect back to the same url so a reload in the browser does not perform a POST again
+                // PRG pattern, redirect back to the same url
                 set_status(res, SC_MOVED_TEMPORARILY);
+                // Relative so the redirect also works behind a proxy at a sub-path.
                 // req->url is the decoded path. For a service, redirect to its link, which has the name escaped
                 Service_T s = Service_get(req->url + 1);
                 if (s)
-                        set_header(res, "Location", "/%s", s->name_urlescaped);
+                        set_header(res, "Location", "%s", s->name_urlescaped);
                 else
-                        set_header(res, "Location", "%s", req->url);
+                        set_header(res, "Location", ".%s", req->url);
             }
         }
 }
