@@ -88,13 +88,11 @@
  *  doGet and doPost.
  *
  *  NOTES
- *    This Processor is command oriented and if a second slash '/' is
- *    found in the URL it's assumed to be the PATHINFO. In other words
- *    this processor perceive an URL as:
+ *    This Processor is command oriented. It perceives a URL as:
  *
- *                      /COMMAND?QUERYSTRING/PATHINFO
+ *                      /COMMAND?QUERYSTRING
  *
- *     The doGet/doPost routines act's on the COMMAND. See the
+ *     The doGet/doPost routines act on the COMMAND. See the
  *     cervlet.c code in this dir. for an example.
  *
  *  @file
@@ -679,11 +677,6 @@ static bool create_parameters(HttpRequest req, const char *query) {
         }
         if (query_string) {
                 if (*query_string) {
-                        char *p = strchr(query_string, '/');
-                        if (p) {
-                                *p++ = 0;
-                                req->pathinfo = Str_dup(p);
-                        }
                         req->params = parse_parameters(query_string);
                         // Reject control characters in the decoded parameters
                         for (HttpParameter param = req->params; param; param = param->next) {
@@ -730,7 +723,6 @@ static void destroy_HttpRequest(HttpRequest req) {
         if (req) {
                 FREE(req->method);
                 FREE(req->url);
-                FREE(req->pathinfo);
                 FREE(req->protocol);
                 FREE(req->remote_user);
                 if (req->headers)
