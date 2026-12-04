@@ -2731,57 +2731,48 @@ resourcecpu     : resourcecpuid operator value PERCENT {
                 ;
 
 resourcecpuid   : CPUUSER {
-                        if (System_Info.statisticsAvailable & Statistics_CpuUser)
-                                $<number>$ = Resource_CpuUser;
-                        else
+                        $<number>$ = Resource_CpuUser;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuUser))
                                 yywarning2("The CPU user usage statistics is not available on this system");
                   }
                 | CPUSYSTEM {
-                        if (System_Info.statisticsAvailable & Statistics_CpuSystem)
-                                $<number>$ = Resource_CpuSystem;
-                        else
+                        $<number>$ = Resource_CpuSystem;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuSystem))
                                 yywarning2("The CPU system usage statistics is not available on this system");
                   }
                 | CPUWAIT {
-                        if (System_Info.statisticsAvailable & Statistics_CpuIOWait)
-                                $<number>$ = Resource_CpuWait;
-                        else
+                        $<number>$ = Resource_CpuWait;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuIOWait))
                                 yywarning2("The CPU I/O wait usage statistics is not available on this system");
                   }
                 | CPUNICE {
-                        if (System_Info.statisticsAvailable & Statistics_CpuNice)
-                                $<number>$ = Resource_CpuNice;
-                        else
+                        $<number>$ = Resource_CpuNice;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuNice))
                                 yywarning2("The CPU nice usage statistics is not available on this system");
                   }
                 | CPUHARDIRQ {
-                        if (System_Info.statisticsAvailable & Statistics_CpuHardIRQ)
-                                $<number>$ = Resource_CpuHardIRQ;
-                        else
+                        $<number>$ = Resource_CpuHardIRQ;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuHardIRQ))
                                 yywarning2("The CPU hardware IRQ usage statistics is not available on this system");
                   }
                 | CPUSOFTIRQ {
-                        if (System_Info.statisticsAvailable & Statistics_CpuSoftIRQ)
-                                $<number>$ = Resource_CpuSoftIRQ;
-                        else
+                        $<number>$ = Resource_CpuSoftIRQ;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuSoftIRQ))
                                 yywarning2("The CPU software IRQ usage statistics is not available on this system");
                   }
                 | CPUSTEAL {
-                        if (System_Info.statisticsAvailable & Statistics_CpuSteal)
-                                $<number>$ = Resource_CpuSteal;
-                        else
+                        $<number>$ = Resource_CpuSteal;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuSteal))
                                 yywarning2("The CPU steal usage statistics is not available on this system");
                   }
                 | CPUGUEST {
-                        if (System_Info.statisticsAvailable & Statistics_CpuGuest)
-                                $<number>$ = Resource_CpuGuest;
-                        else
+                        $<number>$ = Resource_CpuGuest;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuGuest))
                                 yywarning2("The CPU guest usage statistics is not available on this system");
                   }
                 | CPUGUESTNICE {
-                        if (System_Info.statisticsAvailable & Statistics_CpuGuestNice)
-                                $<number>$ = Resource_CpuGuestNice;
-                        else
+                        $<number>$ = Resource_CpuGuestNice;
+                        if (! (System_Info.statisticsAvailable & Statistics_CpuGuestNice))
                                 yywarning2("The CPU guest nice usage statistics is not available on this system");
                   }
                 | CPU {

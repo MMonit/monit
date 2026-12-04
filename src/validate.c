@@ -633,7 +633,8 @@ static State_Type _checkSystemResources(Service_T s, Resource_T r) {
                                         snprintf(report, STRLEN, "cpu I/O wait check succeeded [current cpu I/O wait = %.1f%%]", System_Info.cpu.usage.iowait);
                                 }
                         } else {
-                                Log_warning("Cannot test cpu I/O wait usage as the statistics is not available on this system\n");
+                                DEBUG("'%s' cpu I/O wait check skipped (not available on this system)\n", s->name);
+                                return State_Init;
                         }
                         break;
 
@@ -649,7 +650,8 @@ static State_Type _checkSystemResources(Service_T s, Resource_T r) {
                                         snprintf(report, STRLEN, "cpu nice usage check succeeded [current cpu nice usage = %.1f%%]", System_Info.cpu.usage.nice);
                                 }
                         } else {
-                                Log_warning("Cannot test cpu nice usage as the statistics is not available on this system\n");
+                                DEBUG("'%s' cpu nice usage check skipped (not available on this system)\n", s->name);
+                                return State_Init;
                         }
                         break;
 
@@ -665,7 +667,8 @@ static State_Type _checkSystemResources(Service_T s, Resource_T r) {
                                         snprintf(report, STRLEN, "cpu hardware IRQ usage check succeeded [current cpu hardware IRQ usage = %.1f%%]", System_Info.cpu.usage.hardirq);
                                 }
                         } else {
-                                Log_warning("Cannot test cpu hardware IRQ usage as the statistics is not available on this system\n");
+                                DEBUG("'%s' cpu hardware IRQ usage check skipped (not available on this system)\n", s->name);
+                                return State_Init;
                         }
                         break;
 
@@ -681,7 +684,8 @@ static State_Type _checkSystemResources(Service_T s, Resource_T r) {
                                         snprintf(report, STRLEN, "cpu software IRQ usage check succeeded [current cpu software IRQ usage = %.1f%%]", System_Info.cpu.usage.softirq);
                                 }
                         } else {
-                                Log_warning("Cannot test cpu software IRQ usage as the statistics is not available on this system\n");
+                                DEBUG("'%s' cpu software IRQ usage check skipped (not available on this system)\n", s->name);
+                                return State_Init;
                         }
                         break;
 
@@ -697,7 +701,8 @@ static State_Type _checkSystemResources(Service_T s, Resource_T r) {
                                         snprintf(report, STRLEN, "cpu steal usage check succeeded [current cpu steal usage = %.1f%%]", System_Info.cpu.usage.steal);
                                 }
                         } else {
-                                Log_warning("Cannot test cpu steal usage as the statistics is not available on this system\n");
+                                DEBUG("'%s' cpu steal usage check skipped (not available on this system)\n", s->name);
+                                return State_Init;
                         }
                         break;
 
@@ -713,7 +718,8 @@ static State_Type _checkSystemResources(Service_T s, Resource_T r) {
                                         snprintf(report, STRLEN, "cpu guest usage check succeeded [current cpu guest usage = %.1f%%]", System_Info.cpu.usage.guest);
                                 }
                         } else {
-                                Log_warning("Cannot test cpu guest usage as the statistics is not available on this system\n");
+                                DEBUG("'%s' cpu guest usage check skipped (not available on this system)\n", s->name);
+                                return State_Init;
                         }
                         break;
 
@@ -729,7 +735,8 @@ static State_Type _checkSystemResources(Service_T s, Resource_T r) {
                                         snprintf(report, STRLEN, "cpu guest nice usage check succeeded [current cpu guest nice usage = %.1f%%]", System_Info.cpu.usage.guest_nice);
                                 }
                         } else {
-                                Log_warning("Cannot test cpu guestnice usage as the statistics is not available on this system\n");
+                                DEBUG("'%s' cpu guest nice usage check skipped (not available on this system)\n", s->name);
+                                return State_Init;
                         }
                         break;
 

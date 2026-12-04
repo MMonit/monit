@@ -57,6 +57,11 @@ Fixed: PAM: With more than one "allow @group" line in "set httpd", Monit could r
        Linux with musl libc (Alpine). It happened to a user whose primary group was on the second or a later
        line. Monit now finds the user by any of the lines.
 
+Fixed: A CPU test in "check system" for a statistic the system does not have could test another
+       resource instead, such as memory usage or the load average, and raise a false alert. An
+       example is "if cpu(wait) > 50% then alert" on macOS or FreeBSD. Monit warns about such a
+       test when it reads the control file, as before, and now corectly skips the test.
+
 
 Version 6.1.0
 
