@@ -395,11 +395,11 @@ int yydebug = 1;
 %token PIDFILE START STOP PATHTOK RSAKEY
 %token ARGEND
 %token HOST HOSTNAME PORT IPV4 IPV6 TYPE UDP TCP TCPSSL PROTOCOL CONNECTION
-%token ALERT NOALERT MAILFORMAT UNIXSOCKET SIGNATURE
+%token ALERT NOALERT MAILFORMAT MAILFROM MAILREPLYTO UNIXSOCKET SIGNATURE
 %token TIMEOUT RETRY RESTART CHECKSUM EVERY NOTEVERY
 %token DEFAULT HTTP HTTPS APACHESTATUS FTP SMTP SMTPS POP POPS IMAP IMAPS CLAMAV NNTP NTP3 MYSQL MYSQLS DNS WEBSOCKET MQTT
 %token SSH DWP LDAP2 LDAP3 RDATE RSYNC TNS PGSQL POSTFIXPOLICY SIP LMTP GPS RADIUS MEMCACHE REDIS MONGODB SIEVE SPAMASSASSIN FAIL2BAN
-%token <string> STRING PATH MAILADDR MAILFROM MAILREPLYTO MAILSUBJECT
+%token <string> STRING PATH MAILADDR ATWORD MAILSUBJECT
 %token <string> MAILBODY SERVICENAME STRINGNAME HOSTGROUPNAME
 %token <number> NUMBER PERCENT LOGLIMIT CLOSELIMIT DNSLIMIT KEEPALIVELIMIT
 %token <number> REPLYLIMIT REQUESTLIMIT STARTLIMIT WAITLIMIT GRACEFULLIMIT
@@ -422,7 +422,6 @@ int yydebug = 1;
 %token URL CONTENT PID PPID FSFLAG
 %token REGISTER CREDENTIALS
 %token <url> URLOBJECT
-%token <address> ADDRESSOBJECT
 %token <string> TARGET TIMESPEC HTTPHEADER
 %token <number> MAXFORWARD
 %token FIPS
@@ -1209,6 +1208,14 @@ setmailservers  : SET MAILSERVER mailserverlist nettimeout hostname {
                 ;
 
 setmailformat   : SET MAILFORMAT '{' formatoptionlist '}' {
+                        if (Run.MailFormat.from) {
+                                yyerror2("The control file has more than one 'set mail-format'");
+                                Address_free(&Run.MailFormat.from);
+                                if (Run.MailFormat.replyto)
+                                        Address_free(&Run.MailFormat.replyto);
+                                FREE(Run.MailFormat.subject);
+                                FREE(Run.MailFormat.message);
+                        }
                         if (mailset.from) {
                                 Run.MailFormat.from = mailset.from;
                         } else {
@@ -1641,6 +1648,9 @@ useroption      : UID STRING {
                 ;
 
 username        : USERNAME MAILADDR {
+                        $<string>$ = $2;
+                  }
+                | USERNAME ATWORD {
                         $<string>$ = $2;
                   }
                 | USERNAME STRING {
@@ -2169,6 +2179,9 @@ siplist         : /* EMPTY */
 sip             : TARGET MAILADDR {
                         portset.parameters.sip.target = $2;
                   }
+                | TARGET ATWORD {
+                        portset.parameters.sip.target = $2;
+                  }
                 | TARGET STRING {
                         portset.parameters.sip.target = $2;
                   }
@@ -2572,10 +2585,44 @@ formatoptionlist: formatoption
                 | formatoptionlist formatoption
                 ;
 
-formatoption    : MAILFROM ADDRESSOBJECT { mailset.from = $<address>1; }
-                | MAILREPLYTO ADDRESSOBJECT { mailset.replyto = $<address>1; }
-                | MAILSUBJECT { mailset.subject = $1; }
+formatoption    : MAILFROM mailaddress {
+                        if (mailset.from) {
+                                yyerror2("The mail format has more than one 'from:'");
+                                Address_free(&mailset.from);
+                        }
+                        mailset.from = $<address>2;
+                  }
+                | MAILREPLYTO mailaddress {
+                        if (mailset.replyto) {
+                                yyerror2("The mail format has more than one 'reply-to:'");
+                                Address_free(&mailset.replyto);
+                        }
+                        mailset.replyto = $<address>2;
+                  }
+                | MAILSUBJECT {
+                        if (mailset.subject) {
+                                yyerror2("The mail format has more than one 'subject:'");
+                                FREE(mailset.subject);
+                        }
+                        mailset.subject = $1;
+                  }
                 | MAILBODY { mailset.message = $1; }
+                ;
+
+mailaddress     : MAILADDR {
+                        Address_T a = Address_new();
+                        a->address = $1;
+                        $<address>$ = a;
+                  }
+                | STRING MAILADDR {
+                        Address_T a = Address_new();
+                        if (*$1)
+                                a->name = $1;
+                        else
+                                FREE($1);
+                        a->address = $2;
+                        $<address>$ = a;
+                  }
                 ;
 
 every           : EVERY NUMBER CYCLE {

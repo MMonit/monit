@@ -126,8 +126,15 @@ ws             [ \r\t]+
 number         [0-9]+
 real           [0-9]+([.][0-9]+)?
 str            [^\000-\041@:{}"';(),%]+
-address        [^\000-\041<>{}\[\]]+
-addrname       [^\000-\037@<>{}\[\]]+
+atext          [a-z0-9!#$%&*+/=?^_`|~\200-\377-]
+maillocal      [a-z0-9!#$%&*+=?^_`|~\200-\377-]{atext}*(\.{atext}+)*
+fromlocal      {atext}({atext}|['])*(\.({atext}|['])+)*
+maillabel      [a-z0-9\200-\377]([a-z0-9\200-\377-]*[a-z0-9\200-\377])?|(?-i:\$HOST)
+maildomain     {maillabel}(\.{maillabel})*|\[({ipv4}|IPv6:[0-9a-f:.]+)\]
+mailaddr       {maillocal}@{maildomain}
+fromaddr       {fromlocal}@{maildomain}
+atword         [^\000-\040@:{}"';(),/][^\000-\040@:{}"';(),]*@[^\000-\040@:{}"';(),]+
+mailname       [^\000-\040<>{}]([^\000-\037<>{}]|\t)*
 hostname       {str}(\.{str})*
 dec-octet      [0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5]
 h16            [0-9A-Fa-f]{1,4}
@@ -662,12 +669,17 @@ http[ \t]+headers/[ \t\r\n\[] {
                     return STRING;
                   }
 
-{str}[@]{str}     {
+{mailaddr}        {
                     yylval.string = Str_dup(yytext);
                     return MAILADDR;
                   }
 
-[/]{str}          {
+{atword}          {
+                    yylval.string = Str_dup(yytext);
+                    return ATWORD;
+                  }
+
+[/]({str}|@)+     {
                      yylval.string = Str_dup(yytext);
                     return PATH;
                   }
@@ -678,13 +690,11 @@ http[ \t]+headers/[ \t\r\n\[] {
                   }
 
 "from:"[ \t]* {
-                      yylval.address = Address_new();
                       BEGIN(ADDRESS_COND);
                       return MAILFROM;
                   }
 
 "reply-to:"[ \t]* {
-                      yylval.address = Address_new();
                       BEGIN(ADDRESS_COND);
                       return MAILREPLYTO;
                   }
@@ -918,36 +928,40 @@ http[ \t]+headers/[ \t\r\n\[] {
 
 <ADDRESS_COND>{
 
-   [}\n]        {
+  {ws}          ;
+
+  {mailname}/"<" {
+                        yylval.string = Str_unquote(Str_dup(yytext));
+                        return STRING;
+                }
+
+  "<"[ \t]*{fromaddr}[ \t]*">" {
+                        yylval.string = Str_trim(Str_ndup(yytext + 1, yyleng - 2));
+                        BEGIN(INITIAL);
+                        return MAILADDR;
+                }
+
+  {fromaddr} {
+                        yylval.string = Str_dup(yytext);
+                        BEGIN(INITIAL);
+                        return MAILADDR;
+                }
+
+  [}\n]         {
                         yyless(0);
                         BEGIN(INITIAL);
-                        if (! yylval.address->address)
-                                yyerror("missing address");
-                        return ADDRESSOBJECT;
+                        yyerror("missing address");
+                        yylval.string = NULL;
+                        return MAILADDR;
                 }
 
-  {address}     {
-                        yylval.address->address = Str_dup(yytext);
-                }
-
-  {addrname}    {
-                        char *name = Str_unquote(Str_dup(yytext));
-                        if (name) {
-                                if (*name)
-                                        yylval.address->name = name;
-                                else
-                                        // Empty quoted string
-                                        FREE(name);
-                        }
-                }
-
-  [<>:\[\]]     {
-                        // Ignore
-                }
-
+  "<"[^\r\n}>]*">"? |
+  [^ \t\r\n}<>]+ |
   .             {
                         BEGIN(INITIAL);
                         yyerror("invalid mail format");
+                        yylval.string = NULL;
+                        return MAILADDR;
                 }
 }
 
