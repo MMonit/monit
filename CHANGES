@@ -84,6 +84,9 @@ Fixed: A port test with both "send" or "expect" and a "protocol" is now an error
 Fixed: The "content" option of a port test is now an error unless the test has "protocol http" or
        "protocol https". Monit used to accept it with any protocol and never tested the content.
 
+Fixed: The "waitlimit" of the apache-status protocol test compared the waiting workers with all slots
+       of Apache's scoreboard, so a test such as "waitlimit < 20%" failed on an idle server that had
+       not started all of its workers. It now counts all the slots that are free to take a connection.
 
 Version 6.1.0
 

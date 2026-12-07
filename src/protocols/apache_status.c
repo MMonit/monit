@@ -109,8 +109,8 @@ static void parse_scoreboard(char *scoreboard, Port_T p) {
                 THROW(ProtocolException, "APACHE-STATUS: error -- %d percent of processes are finishing gracefully", 100 * graceful / total);
         if (p->parameters.apachestatus.cleanuplimit > 0 && Util_evalQExpression(p->parameters.apachestatus.cleanuplimitOP, (100 * cleanup / total), p->parameters.apachestatus.cleanuplimit))
                 THROW(ProtocolException, "APACHE-STATUS: error -- %d percent of processes are in idle cleanup", 100 * cleanup / total);
-        if (p->parameters.apachestatus.waitlimit > 0 && Util_evalQExpression(p->parameters.apachestatus.waitlimitOP, (100 * wait / total), p->parameters.apachestatus.waitlimit))
-                THROW(ProtocolException, "APACHE-STATUS: error -- %d percent of processes are waiting for a connection", 100 * wait / total);
+        if (p->parameters.apachestatus.waitlimit > 0 && Util_evalQExpression(p->parameters.apachestatus.waitlimitOP, (100 * (wait + open) / total), p->parameters.apachestatus.waitlimit))
+                THROW(ProtocolException, "APACHE-STATUS: error -- %d percent of slots are free to take a connection", 100 * (wait + open) / total);
 }
 
 

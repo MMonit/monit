@@ -4124,7 +4124,7 @@ I<property> is acronym for child status:
  (5) replying to a client (replylimit)
  (6) receiving a request (requestlimit)
  (7) initialising (startlimit)
- (8) waiting for incoming connections (waitlimit)
+ (8) free to take a connection (waitlimit)
  (9) gracefully closing down (gracefullimit)
  (10) performing cleanup procedures (cleanuplimit)
 
@@ -4132,8 +4132,14 @@ I<operator> is one of "<", "=", ">".
 
 I<number> is percentile numeric limit.
 
-Each of these limits can be compared against a value relative
-to the total number of active Apache child processes.
+Each limit is compared with a percent of all slots in Apache's
+scoreboard: every worker the server can run, also those it has not
+started. The test fails if a comparison is true.
+
+I<waitlimit> counts slots that are free to take a connection. This
+includes workers started and waiting for a connection and slots with no
+worker started yet. So "waitlimit < 20%" fails when less than 20% of
+all the slots are free.
 
 You can combine all of these tests into one expression or you can
 choose to test a certain limit only. If you combine the limits you
