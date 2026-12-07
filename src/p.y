@@ -3928,6 +3928,7 @@ static void preparse(void) {
         reset_nlinkset();
         reset_mailset();
         reset_sslset();
+        _setSSLOptions(&(Run.ssl));
         reset_mailserverset();
         reset_mmonitset();
         reset_responsetimeset();

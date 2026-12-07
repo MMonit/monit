@@ -117,6 +117,7 @@ void gc(void) {
                 FREE(Run.httpd.socket.net.address);
                 _gcssloptions(&(Run.httpd.socket.net.ssl));
         }
+        _gcssloptions(&(Run.ssl));
         if (Run.httpd.flags & Httpd_Unix)
                 FREE(Run.httpd.socket.unix.path);
         if (Run.MailFormat.from)

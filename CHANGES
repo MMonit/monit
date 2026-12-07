@@ -71,6 +71,8 @@ Fixed: A second "content" option in a port test is now an error. Monit used to t
 
 Fixed: A second "request" option in an HTTP port test is now an error. Monit used to send the last one only.
 
+Fixed: The options of a "set ssl" statement stayed in force after a reload if the statement was removed from the
+       control file, until Monit was restarted. A reload now puts them back to their defaults.
 
 Version 6.1.0
 
