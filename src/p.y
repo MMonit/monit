@@ -2729,7 +2729,9 @@ resourceprocess : IF resourceprocesslist rate1 THEN action1 recovery_success {
                 ;
 
 resourceprocesslist : resourceprocessopt
-                    | resourceprocesslist resourceprocessopt
+                    | resourceprocesslist resourceprocessopt {
+                        yyerror2("A resource test takes one condition -- write each condition in a test of its own");
+                      }
                     ;
 
 resourceprocessopt  : resourcecpuproc
@@ -2748,7 +2750,9 @@ resourcesystem  : IF resourcesystemlist rate1 THEN action1 recovery_success {
                 ;
 
 resourcesystemlist : resourcesystemopt
-                   | resourcesystemlist resourcesystemopt
+                   | resourcesystemlist resourcesystemopt {
+                        yyerror2("A resource test takes one condition -- write each condition in a test of its own");
+                     }
                    ;
 
 resourcesystemopt  : resourceload
@@ -5202,6 +5206,10 @@ static void  seturlrequest(int operator, char *regex) {
 
         if (! urlrequest)
                 NEW(urlrequest);
+        if (urlrequest->regex) {
+                yyerror2("The test has more than one 'content' -- write each 'content' in a test of its own");
+                return;
+        }
         urlrequest->operator = operator;
         int reg_return;
         NEW(urlrequest->regex);

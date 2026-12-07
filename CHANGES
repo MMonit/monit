@@ -64,6 +64,11 @@ Fixed: A CPU test in "check system" for a statistic the system does not have cou
        
 Fixed: A second "every" statement in a service is now an error. Monit used to print a warning and use the last one.
 
+Fixed: A resource test with more than one condition, as in "if cpu > 80% and memory > 500 MB then alert", is now
+       an error. Monit used to test the last condition only. Write each condition in a test of its own.
+
+Fixed: A second "content" option in a port test is now an error. Monit used to test the last one only.
+
 
 Version 6.1.0
 
