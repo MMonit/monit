@@ -73,6 +73,17 @@ Fixed: A second "request" option in an HTTP port test is now an error. Monit use
 
 Fixed: The options of a "set ssl" statement stayed in force after a reload if the statement was removed from the
        control file, until Monit was restarted. A reload now puts them back to their defaults.
+       
+Fixed: A second "protocol" in a port test, as in "protocol http protocol ssh", is now an error. Monit
+       used to test the last one only, and with some protocol options it crashed when it read the
+       control file.
+
+Fixed: A port test with both "send" or "expect" and a "protocol" is now an error, whichever comes
+       first. Monit used to report this as an error only if protocol came before send/expect.
+
+Fixed: The "content" option of a port test is now an error unless the test has "protocol http" or
+       "protocol https". Monit used to accept it with any protocol and never tested the content.
+
 
 Version 6.1.0
 

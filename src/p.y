@@ -221,6 +221,7 @@ static struct Mail_T mailset = {};
 static struct SslOptions_T sslset = {};
 static bool starttls = false;
 static struct Port_T portset = {};
+static bool protocolset = false;
 static struct MailServer_T mailserverset = {};
 static struct Mmonit_T mmonitset = {};
 static struct FileSystem_T filesystemset = {};
@@ -349,6 +350,7 @@ static void _unsetSSLVersion(short version);
 static void addsecurityattribute(char *, StringOperator_Type, Action_Type, Action_Type);
 static void addfiledescriptors(Operator_Type, bool, long long, float, Action_Type, Action_Type);
 static void _sanityCheckEveryStatement(Service_T s);
+static void _sanityCheckProtocol(void);
 
 static void  yydeprecated(const char *s, ...) __attribute__((format (printf, 1, 2)));
 
@@ -1923,147 +1925,154 @@ outgoing        : ADDRESS STRING {
                   }
                 ;
 
-protocol        : PROTOCOL APACHESTATUS apache_stat_list {
+protocol        : PROTOCOL {
+                        _sanityCheckProtocol();
+                  } protocolname
+                ;
+
+protocolname    : APACHESTATUS apache_stat_list {
                         portset.protocol = Protocol_get(Protocol_APACHESTATUS);
                   }
-                | PROTOCOL CLAMAV {
+                | CLAMAV {
                         portset.protocol = Protocol_get(Protocol_CLAMAV);
                   }
-                | PROTOCOL DEFAULT {
+                | DEFAULT {
                         portset.protocol = Protocol_get(Protocol_DEFAULT);
                   }
-                | PROTOCOL DNS {
+                | DNS {
                         portset.protocol = Protocol_get(Protocol_DNS);
                   }
-                | PROTOCOL DWP  {
+                | DWP  {
                         portset.protocol = Protocol_get(Protocol_DWP);
                   }
-                | PROTOCOL FAIL2BAN {
+                | FAIL2BAN {
                         portset.protocol = Protocol_get(Protocol_FAIL2BAN);
                 }
-                | PROTOCOL FTP {
+                | FTP {
                         portset.protocol = Protocol_get(Protocol_FTP);
                   }
-                | PROTOCOL GPS {
+                | GPS {
                         portset.protocol = Protocol_get(Protocol_GPS);
                   }
-                | PROTOCOL HTTP httplist {
+                | HTTP httplist {
                         portset.protocol = Protocol_get(Protocol_HTTP);
                   }
-                | PROTOCOL HTTPS httplist {
+                | HTTPS httplist {
                         sslset.flags = SSL_Enabled;
                         portset.type = Socket_Tcp;
                         portset.protocol = Protocol_get(Protocol_HTTP);
                  }
-                | PROTOCOL IMAP {
+                | IMAP {
                         portset.protocol = Protocol_get(Protocol_IMAP);
                   }
-                | PROTOCOL IMAPS {
+                | IMAPS {
                         sslset.flags = SSL_Enabled;
                         portset.type = Socket_Tcp;
                         portset.protocol = Protocol_get(Protocol_IMAP);
                   }
-                | PROTOCOL LDAP2 {
+                | LDAP2 {
                         portset.protocol = Protocol_get(Protocol_LDAP2);
                   }
-                | PROTOCOL LDAP3 {
+                | LDAP3 {
                         portset.protocol = Protocol_get(Protocol_LDAP3);
                   }
-                | PROTOCOL LMTP {
+                | LMTP {
                         portset.protocol = Protocol_get(Protocol_LMTP);
                   }
-                | PROTOCOL MEMCACHE {
+                | MEMCACHE {
                         portset.protocol = Protocol_get(Protocol_MEMCACHE);
                   }
-                | PROTOCOL MONGODB  {
+                | MONGODB  {
                         portset.protocol = Protocol_get(Protocol_MONGODB);
                   }
-                | PROTOCOL MQTT mqttlist {
+                | MQTT mqttlist {
                         portset.protocol = Protocol_get(Protocol_MQTT);
                   }
-                | PROTOCOL MYSQL mysqllist {
+                | MYSQL mysqllist {
                         portset.protocol = Protocol_get(Protocol_MYSQL);
                   }
-                | PROTOCOL MYSQLS mysqllist {
+                | MYSQLS mysqllist {
                         sslset.flags = SSL_StartTLS;
                         starttls = true;
                         portset.protocol = Protocol_get(Protocol_MYSQL);
                   }
-                | PROTOCOL NNTP {
+                | NNTP {
                         portset.protocol = Protocol_get(Protocol_NNTP);
                   }
-                | PROTOCOL NTP3  {
+                | NTP3  {
                         portset.protocol = Protocol_get(Protocol_NTP3);
                         portset.type = Socket_Udp;
                   }
-                | PROTOCOL PGSQL postgresqllist {
+                | PGSQL postgresqllist {
                         portset.protocol = Protocol_get(Protocol_PGSQL);
                   }
-                | PROTOCOL POP {
+                | POP {
                         portset.protocol = Protocol_get(Protocol_POP);
                   }
-                | PROTOCOL POPS {
+                | POPS {
                         sslset.flags = SSL_Enabled;
                         portset.type = Socket_Tcp;
                         portset.protocol = Protocol_get(Protocol_POP);
                   }
-                | PROTOCOL POSTFIXPOLICY {
+                | POSTFIXPOLICY {
                         portset.protocol = Protocol_get(Protocol_POSTFIXPOLICY);
                   }
-                | PROTOCOL RADIUS radiuslist {
+                | RADIUS radiuslist {
                         portset.protocol = Protocol_get(Protocol_RADIUS);
                   }
-                | PROTOCOL RDATE {
+                | RDATE {
                         portset.protocol = Protocol_get(Protocol_RDATE);
                   }
-                | PROTOCOL REDIS  {
+                | REDIS  {
                         portset.protocol = Protocol_get(Protocol_REDIS);
                   }
-                | PROTOCOL RSYNC {
+                | RSYNC {
                         portset.protocol = Protocol_get(Protocol_RSYNC);
                   }
-                | PROTOCOL SIEVE {
+                | SIEVE {
                         portset.protocol = Protocol_get(Protocol_SIEVE);
                   }
-                | PROTOCOL SIP siplist {
+                | SIP siplist {
                         portset.protocol = Protocol_get(Protocol_SIP);
                   }
-                | PROTOCOL SMTP smtplist {
+                | SMTP smtplist {
                         portset.protocol = Protocol_get(Protocol_SMTP);
                   }
-                | PROTOCOL SMTPS smtplist {
+                | SMTPS smtplist {
                         sslset.flags = SSL_Enabled;
                         portset.type = Socket_Tcp;
                         portset.protocol = Protocol_get(Protocol_SMTP);
                  }
-                | PROTOCOL SPAMASSASSIN {
+                | SPAMASSASSIN {
                         portset.protocol = Protocol_get(Protocol_SPAMASSASSIN);
                   }
-                | PROTOCOL SSH  {
+                | SSH  {
                         portset.protocol = Protocol_get(Protocol_SSH);
                   }
-                | PROTOCOL TNS {
+                | TNS {
                         portset.protocol = Protocol_get(Protocol_TNS);
                   }
-                | PROTOCOL WEBSOCKET websocketlist {
+                | WEBSOCKET websocketlist {
                         portset.protocol = Protocol_get(Protocol_WEBSOCKET);
                   }
                 ;
 
 sendexpect      : SEND STRING {
-                        if (portset.protocol->check == check_default || portset.protocol->check == check_generic) {
+                        if (! protocolset) {
                                 portset.protocol = Protocol_get(Protocol_GENERIC);
                                 addgeneric(&portset, $2, NULL);
                         } else {
                                 yyerror2("The SEND statement is not allowed in the %s protocol context", portset.protocol->name);
+                                FREE($2);
                         }
                   }
                 | EXPECT STRING {
-                        if (portset.protocol->check == check_default || portset.protocol->check == check_generic) {
+                        if (! protocolset) {
                                 portset.protocol = Protocol_get(Protocol_GENERIC);
                                 addgeneric(&portset, NULL, $2);
                         } else {
                                 yyerror2("The EXPECT statement is not allowed in the %s protocol context", portset.protocol->name);
+                                FREE($2);
                         }
                   }
                 ;
@@ -4394,6 +4403,8 @@ static void addport(Port_T *list, Port_T port) {
         }
         memcpy(&p->parameters, &port->parameters, sizeof(port->parameters));
 
+        if (p->url_request && p->protocol->check != check_http)
+                yyerror2("The 'content' option needs the HTTP protocol -- add 'protocol http' or 'protocol https' to the test");
         if (p->protocol->check == check_http) {
                 if (p->parameters.http.checksum) {
                         cleanup_hash_string(p->parameters.http.checksum);
@@ -5689,6 +5700,7 @@ static void reset_portset(void) {
         portset.timeout = Run.limits.networkTimeout;
         portset.retry = 1;
         portset.protocol = Protocol_get(Protocol_DEFAULT);
+        protocolset = false;
         urlrequest = NULL;
 }
 
@@ -6176,6 +6188,18 @@ static void addfiledescriptors(Operator_Type operator, bool total, long long val
         fds->next = current->filedescriptorslist;
         current->filedescriptorslist = fds;
 }
+
+static void _sanityCheckProtocol(void) {
+        if (protocolset || portset.protocol->check == check_generic) {
+                if (protocolset)
+                        yyerror2("The test has more than one 'protocol' -- write each protocol in a test of its own");
+                else
+                        yyerror2("The PROTOCOL statement is not allowed after SEND or EXPECT");
+                memset(&portset.parameters, 0, sizeof(portset.parameters));
+        }
+        protocolset = true;
+}
+
 
 static void _sanityCheckEveryStatement(Service_T s) {
         if (s->every.type != Every_Initializing) {
