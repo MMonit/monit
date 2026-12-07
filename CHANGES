@@ -61,6 +61,8 @@ Fixed: A CPU test in "check system" for a statistic the system does not have cou
        resource instead, such as memory usage or the load average, and raise a false alert. An
        example is "if cpu(wait) > 50% then alert" on macOS or FreeBSD. Monit warns about such a
        test when it reads the control file, as before, and now corectly skips the test.
+       
+Fixed: A second "every" statement in a service is now an error. Monit used to print a warning and use the last one.
 
 
 Version 6.1.0

@@ -6164,7 +6164,7 @@ static void addfiledescriptors(Operator_Type operator, bool total, long long val
 
 static void _sanityCheckEveryStatement(Service_T s) {
         if (s->every.type != Every_Initializing) {
-                yywarning2("The 'every' statement can be specified only once, the last value will be used");
+                yyerror2("The service has more than one 'every' statement");
                 switch (s->every.type) {
                         case Every_Cron:
                         case Every_NotInCron:
