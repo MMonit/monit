@@ -293,8 +293,8 @@ static void  addmatch(Match_T, int, int);
 static void  addmatchpath(Match_T, Action_Type);
 static void  addoutputchange(bool, Action_Type, Action_Type);
 static void  addstatus(Status_T);
-static Uid_T adduid(Uid_T);
-static Gid_T addgid(Gid_T);
+static void  adduid(Uid_T *, const char *, Uid_T);
+static void  addgid(Gid_T);
 static void  addeuid(uid_t);
 static void  addegid(gid_t);
 static void  addeventaction(EventAction_T *, Action_Type, Action_Type);
@@ -3442,26 +3442,26 @@ hardlink        : IF HARDLINK operator NUMBER rate1 THEN action1 recovery_succes
 uid             : IF FAILED UID STRING rate1 THEN action1 recovery_success {
                         uidset.uid = get_uid($4, 0);
                         addeventaction(&(uidset).action, $<number>7, $<number>8);
-                        current->uid = adduid(&uidset);
+                        adduid(&(current->uid), "uid", &uidset);
                         FREE($4);
                   }
                 | IF FAILED UID NUMBER rate1 THEN action1 recovery_success {
                     uidset.uid = get_uid(NULL, $4);
                     addeventaction(&(uidset).action, $<number>7, $<number>8);
-                    current->uid = adduid(&uidset);
+                    adduid(&(current->uid), "uid", &uidset);
                   }
                 ;
 
 euid            : IF FAILED EUID STRING rate1 THEN action1 recovery_success {
                         uidset.uid = get_uid($4, 0);
                         addeventaction(&(uidset).action, $<number>7, $<number>8);
-                        current->euid = adduid(&uidset);
+                        adduid(&(current->euid), "euid", &uidset);
                         FREE($4);
                   }
                 | IF FAILED EUID NUMBER rate1 THEN action1 recovery_success {
                         uidset.uid = get_uid(NULL, $4);
                         addeventaction(&(uidset).action, $<number>7, $<number>8);
-                        current->euid = adduid(&uidset);
+                        adduid(&(current->euid), "euid", &uidset);
                   }
                 ;
 
@@ -3534,13 +3534,13 @@ filedescriptorsprocesstotal : IF TOTAL FILEDESCRIPTORS operator NUMBER rate1 THE
 gid             : IF FAILED GID STRING rate1 THEN action1 recovery_success {
                         gidset.gid = get_gid($4, 0);
                         addeventaction(&(gidset).action, $<number>7, $<number>8);
-                        current->gid = addgid(&gidset);
+                        addgid(&gidset);
                         FREE($4);
                   }
                 | IF FAILED GID NUMBER rate1 THEN action1 recovery_success {
                         gidset.gid = get_gid(NULL, $4);
                         addeventaction(&(gidset).action, $<number>7, $<number>8);
-                        current->gid = addgid(&gidset);
+                        addgid(&gidset);
                   }
                 ;
 
@@ -4672,6 +4672,12 @@ static void addexist(Exist_T rule) {
 static void addchecksum(Checksum_T cs) {
         assert(cs);
 
+        if (current->checksum) {
+                yyerror2("The service has more than one 'checksum' test");
+                reset_checksumset();
+                return;
+        }
+
         cs->initialized = true;
 
         if (STR_UNDEF(cs->hash)) {
@@ -4729,6 +4735,12 @@ static void addchecksum(Checksum_T cs) {
  */
 static void addperm(Perm_T ps) {
         assert(ps);
+
+        if (current->perm) {
+                yyerror2("The service has more than one 'permission' test");
+                reset_permset();
+                return;
+        }
 
         Perm_T p;
         NEW(p);
@@ -4981,30 +4993,40 @@ static void addstatus(Status_T status) {
 /*
  * Set Uid object in the current service
  */
-static Uid_T adduid(Uid_T u) {
+static void adduid(Uid_T *uid, const char *name, Uid_T u) {
         assert(u);
 
-        Uid_T uid;
-        NEW(uid);
-        uid->uid = u->uid;
-        uid->action = u->action;
+        if (*uid) {
+                yyerror2("The service has more than one '%s' test", name);
+                reset_uidset();
+                return;
+        }
+
+        NEW(*uid);
+        (*uid)->uid = u->uid;
+        (*uid)->action = u->action;
         reset_uidset();
-        return uid;
 }
 
 
 /*
  * Set Gid object in the current service
  */
-static Gid_T addgid(Gid_T g) {
+static void addgid(Gid_T g) {
         assert(g);
+
+        if (current->gid) {
+                yyerror2("The service has more than one 'gid' test");
+                reset_gidset();
+                return;
+        }
 
         Gid_T gid;
         NEW(gid);
         gid->gid = g->gid;
         gid->action = g->action;
+        current->gid = gid;
         reset_gidset();
-        return gid;
 }
 
 
@@ -5138,17 +5160,22 @@ static void addgeneric(Port_T port, char *send, char *expect) {
  * start or stop program.
  */
 static void addcommand(int what, unsigned int cmdtimeout) {
+        command_t *program = NULL;
+        const char *name = NULL;
 
         switch (what) {
-                case START:   current->start = command; break;
-                case STOP:    current->stop = command; break;
-                case RESTART: current->restart = command; break;
+                case START:   program = &(current->start);   name = "start";   break;
+                case STOP:    program = &(current->stop);    name = "stop";    break;
+                case RESTART: program = &(current->restart); name = "restart"; break;
         }
-
-        command->timeout = cmdtimeout;
-
-        command = NULL;
-
+        if (*program) {
+                yyerror2("The service has more than one '%s program' statement", name);
+                gccmd(&command);
+        } else {
+                command->timeout = cmdtimeout;
+                *program = command;
+                command = NULL;
+        }
 }
 
 
