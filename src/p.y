@@ -222,6 +222,7 @@ static struct SslOptions_T sslset = {};
 static bool starttls = false;
 static struct Port_T portset = {};
 static bool protocolset = false;
+static bool certificatevalidset = false;
 static struct MailServer_T mailserverset = {};
 static struct Mmonit_T mmonitset = {};
 static struct FileSystem_T filesystemset = {};
@@ -351,6 +352,9 @@ static void addsecurityattribute(char *, StringOperator_Type, Action_Type, Actio
 static void addfiledescriptors(Operator_Type, bool, long long, float, Action_Type, Action_Type);
 static void _sanityCheckEveryStatement(Service_T s);
 static void _sanityCheckProtocol(void);
+static Hash_Type _checksumType(char *checksum, Hash_Type expected);
+static void _setCertificateChecksum(char *checksum, Hash_Type expected);
+static void _setRsaKeyChecksum(char *checksum, Hash_Type expected);
 
 static void  yydeprecated(const char *s, ...) __attribute__((format (printf, 1, 2)));
 
@@ -1071,7 +1075,12 @@ ssloption       : VERIFY ':' ENABLE {
 
 sslexpire       : CERTIFICATE VALID expireoperator NUMBER DAY {
                         sslset.flags = SSL_Enabled;
-                        portset.target.net.ssl.certificate.minimumDays = $<number>4;
+                        if (certificatevalidset) {
+                                yyerror2("The test has more than one 'certificate valid'");
+                        } else {
+                                portset.target.net.ssl.certificate.minimumDays = $<number>4;
+                                certificatevalidset = true;
+                        }
                   }
                 ;
 
@@ -1081,34 +1090,15 @@ expireoperator  : /* EMPTY */
 
 sslchecksum     : CERTIFICATE CHECKSUM checksumoperator STRING {
                         sslset.flags = SSL_Enabled;
-                        sslset.checksum = $<string>4;
-                        switch (cleanup_hash_string(sslset.checksum)) {
-                                case 32:
-                                        sslset.checksumType = Hash_Md5;
-                                        break;
-                                case 40:
-                                        sslset.checksumType = Hash_Sha1;
-                                        break;
-                                case 64:
-                                        sslset.checksumType = Hash_Sha256;
-                                        break;
-                                default:
-                                        yyerror2("Unknown checksum type: [%s] is not MD5, SHA1, nor SHA256", sslset.checksum);
-                        }
+                        _setCertificateChecksum($<string>4, Hash_Unknown);
                   }
                 | CERTIFICATE CHECKSUM MD5HASH checksumoperator STRING {
                         sslset.flags = SSL_Enabled;
-                        sslset.checksum = $<string>5;
-                        if (cleanup_hash_string(sslset.checksum) != 32)
-                                yyerror2("Unknown checksum type: [%s] is not MD5", sslset.checksum);
-                        sslset.checksumType = Hash_Md5;
+                        _setCertificateChecksum($<string>5, Hash_Md5);
                   }
                 | CERTIFICATE CHECKSUM SHA1HASH checksumoperator STRING {
                         sslset.flags = SSL_Enabled;
-                        sslset.checksum = $<string>5;
-                        if (cleanup_hash_string(sslset.checksum) != 40)
-                                yyerror2("Unknown checksum type: [%s] is not SHA1", sslset.checksum);
-                        sslset.checksumType = Hash_Sha1;
+                        _setCertificateChecksum($<string>5, Hash_Sha1);
                   }
                 ;
 
@@ -1196,10 +1186,7 @@ sslversion      : SSLV2 {
 certmd5         : CERTMD5 STRING { // Backward compatibility
                         yydeprecated("'certmd5' is deprecated, use 'certificate checksum' with SHA1 instead");
                         sslset.flags = SSL_Enabled;
-                        sslset.checksum = $<string>2;
-                        if (cleanup_hash_string(sslset.checksum) != 32)
-                                yyerror2("Unknown checksum type: [%s] is not MD5", sslset.checksum);
-                        sslset.checksumType = Hash_Md5;
+                        _setCertificateChecksum($<string>2, Hash_Md5);
                   }
                 ;
 
@@ -2131,38 +2118,16 @@ mysql           : username {
                         portset.parameters.mysql.password = $<string>1;
                   }
                 | RSAKEY CHECKSUM checksumoperator STRING {
-                        portset.parameters.mysql.rsaChecksum = $<string>4;
-                        switch (cleanup_hash_string(portset.parameters.mysql.rsaChecksum)) {
-                                case 32:
-                                        portset.parameters.mysql.rsaChecksumType = Hash_Md5;
-                                        break;
-                                case 40:
-                                        portset.parameters.mysql.rsaChecksumType = Hash_Sha1;
-                                        break;
-                                case 64:
-                                        portset.parameters.mysql.rsaChecksumType = Hash_Sha256;
-                                        break;
-                                default:
-                                        yyerror2("Unknown checksum type: [%s] is not MD5, SHA1, nor SHA256", portset.parameters.mysql.rsaChecksum);
-                        }
+                        _setRsaKeyChecksum($<string>4, Hash_Unknown);
                   }
                 | RSAKEY CHECKSUM MD5HASH checksumoperator STRING {
-                        portset.parameters.mysql.rsaChecksum = $<string>5;
-                        if (cleanup_hash_string(portset.parameters.mysql.rsaChecksum) != 32)
-                                yyerror2("Unknown checksum type: [%s] is not MD5", portset.parameters.mysql.rsaChecksum);
-                        portset.parameters.mysql.rsaChecksumType = Hash_Md5;
+                        _setRsaKeyChecksum($<string>5, Hash_Md5);
                   }
                 | RSAKEY CHECKSUM SHA1HASH checksumoperator STRING {
-                        portset.parameters.mysql.rsaChecksum = $<string>5;
-                        if (cleanup_hash_string(portset.parameters.mysql.rsaChecksum) != 40)
-                                yyerror2("Unknown checksum type: [%s] is not SHA1", portset.parameters.mysql.rsaChecksum);
-                        portset.parameters.mysql.rsaChecksumType = Hash_Sha1;
+                        _setRsaKeyChecksum($<string>5, Hash_Sha1);
                   }
                 | RSAKEY CHECKSUM SHA256HASH checksumoperator STRING {
-                        portset.parameters.mysql.rsaChecksum = $<string>5;
-                        if (cleanup_hash_string(portset.parameters.mysql.rsaChecksum) != 64)
-                                yyerror2("Unknown checksum type: [%s] is not SHA256", portset.parameters.mysql.rsaChecksum);
-                        portset.parameters.mysql.rsaChecksumType = Hash_Sha256;
+                        _setRsaKeyChecksum($<string>5, Hash_Sha256);
                   }
                 ;
 
@@ -2221,9 +2186,13 @@ status          : STATUS operator NUMBER {
                         if ($<number>3 < 0) {
                                 yyerror2("The status value must be greater or equal to 0");
                         }
-                        portset.parameters.http.operator = $<number>2;
-                        portset.parameters.http.status = $<number>3;
-                        portset.parameters.http.hasStatus = true;
+                        if (portset.parameters.http.hasStatus) {
+                                yyerror2("The test has more than one 'status'");
+                        } else {
+                                portset.parameters.http.operator = $<number>2;
+                                portset.parameters.http.status = $<number>3;
+                                portset.parameters.http.hasStatus = true;
+                        }
                   }
                 ;
 
@@ -2252,7 +2221,12 @@ request         : REQUEST PATH {
                 ;
 
 responsesum     : CHECKSUM STRING {
-                        portset.parameters.http.checksum = $2;
+                        if (portset.parameters.http.checksum) {
+                                yyerror2("The test has more than one 'checksum'");
+                                FREE($2);
+                        } else {
+                                portset.parameters.http.checksum = $2;
+                        }
                   }
                 ;
 
@@ -2373,12 +2347,20 @@ uptime          : IF UPTIME operator NUMBER time rate1 THEN action1 recovery_suc
                 ;
 
 responsetime    : RESPONSETIME operator NUMBER MILLISECOND {
-                        responsetimeset.operator = $<number>2;
-                        responsetimeset.limit = $3;
+                        if (responsetimeset.limit > -1.) {
+                                yyerror2("The test has more than one 'responsetime'");
+                        } else {
+                                responsetimeset.operator = $<number>2;
+                                responsetimeset.limit = $3;
+                        }
                   }
                 | RESPONSETIME operator NUMBER SECOND {
-                        responsetimeset.operator = $<number>2;
-                        responsetimeset.limit = $3 * 1000;
+                        if (responsetimeset.limit > -1.) {
+                                yyerror2("The test has more than one 'responsetime'");
+                        } else {
+                                responsetimeset.operator = $<number>2;
+                                responsetimeset.limit = $3 * 1000;
+                        }
                   }
                 ;
 
@@ -5701,6 +5683,7 @@ static void reset_portset(void) {
         portset.retry = 1;
         portset.protocol = Protocol_get(Protocol_DEFAULT);
         protocolset = false;
+        certificatevalidset = false;
         urlrequest = NULL;
 }
 
@@ -6198,6 +6181,57 @@ static void _sanityCheckProtocol(void) {
                 memset(&portset.parameters, 0, sizeof(portset.parameters));
         }
         protocolset = true;
+}
+
+
+static Hash_Type _checksumType(char *checksum, Hash_Type expected) {
+        int length = cleanup_hash_string(checksum);
+        switch (expected) {
+                case Hash_Md5:
+                        if (length != 32)
+                                yyerror2("Unknown checksum type: [%s] is not MD5", checksum);
+                        break;
+                case Hash_Sha1:
+                        if (length != 40)
+                                yyerror2("Unknown checksum type: [%s] is not SHA1", checksum);
+                        break;
+                case Hash_Sha256:
+                        if (length != 64)
+                                yyerror2("Unknown checksum type: [%s] is not SHA256", checksum);
+                        break;
+                default:
+                        if (length == 32)
+                                return Hash_Md5;
+                        if (length == 40)
+                                return Hash_Sha1;
+                        if (length == 64)
+                                return Hash_Sha256;
+                        yyerror2("Unknown checksum type: [%s] is not MD5, SHA1, nor SHA256", checksum);
+                        break;
+        }
+        return expected;
+}
+
+
+static void _setCertificateChecksum(char *checksum, Hash_Type expected) {
+        if (sslset.checksum) {
+                yyerror2("The statement has more than one 'certificate checksum'");
+                FREE(checksum);
+        } else {
+                sslset.checksum = checksum;
+                sslset.checksumType = _checksumType(checksum, expected);
+        }
+}
+
+
+static void _setRsaKeyChecksum(char *checksum, Hash_Type expected) {
+        if (portset.parameters.mysql.rsaChecksum) {
+                yyerror2("The test has more than one 'rsakey checksum'");
+                FREE(checksum);
+        } else {
+                portset.parameters.mysql.rsaChecksum = checksum;
+                portset.parameters.mysql.rsaChecksumType = _checksumType(checksum, expected);
+        }
 }
 
 
