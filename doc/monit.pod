@@ -2596,7 +2596,7 @@ The choice of MD5, SHA1, or SHA256 is optional. MD5 features a 128 bits
 checksum (32 bytes hex encoded string), SHA1 a 160 bits checksum (40
 bytes hex encoded string), and SHA256 a 256 bits checksum (64 bytes hex
 encoded string). If this option is omitted, Monit will try to guess the
-method from the EXPECT string or use MD5 as the default checksum.
+method from the EXPECT string or use SHA256 as the default checksum.
 SHA256 is recommended for better cryptographic security.
 
 C<expect> is optional and if used, specifies the md5, sha1, or sha256 string
