@@ -69,6 +69,8 @@ Fixed: A resource test with more than one condition, as in "if cpu > 80% and mem
 
 Fixed: A second "content" option in a port test is now an error. Monit used to test the last one only.
 
+Fixed: A second "request" option in an HTTP port test is now an error. Monit used to send the last one only.
+
 
 Version 6.1.0
 

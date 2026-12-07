@@ -2227,11 +2227,17 @@ method          : METHOD GET {
                 ;
 
 request         : REQUEST PATH {
-                        portset.parameters.http.request = URL_ensureEscaped($2);
+                        if (portset.parameters.http.request)
+                                yyerror2("The test has more than one 'request' -- write each 'request' in a test of its own");
+                        else
+                                portset.parameters.http.request = URL_ensureEscaped($2);
                         FREE($2);
                   }
                 | REQUEST STRING {
-                        portset.parameters.http.request = STR_DEF($2) ? URL_ensureEscaped($2) : NULL;
+                        if (portset.parameters.http.request)
+                                yyerror2("The test has more than one 'request' -- write each 'request' in a test of its own");
+                        else if (STR_DEF($2))
+                                portset.parameters.http.request = URL_ensureEscaped($2);
                         FREE($2);
                   }
                 ;
