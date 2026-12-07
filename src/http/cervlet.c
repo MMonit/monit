@@ -1311,11 +1311,9 @@ static void handle_runtime_action(HttpRequest req, HttpResponse res) {
                         Engine_stop();
                         return;
                 }
-        } else {
-                if (debug) {
-                        Run.debug = IS(debug, "0") ? false : true;
-                        Log_info("The debug mode %s on user request\n", Run.debug ? "enabled" : "disabled");
-                }
+        } else if (debug) {
+                Run.debug = IS(debug, "0") ? false : true;
+                Log_info("The debug mode %s on user request\n", Run.debug ? "enabled" : "disabled");
         }
         handle_runtime(req, res);
 }
