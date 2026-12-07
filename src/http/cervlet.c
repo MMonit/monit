@@ -1296,11 +1296,12 @@ static void handle_runtime(HttpRequest req, HttpResponse res) {
 
 static void handle_runtime_action(HttpRequest req, HttpResponse res) {
         const char *action = get_parameter(req, "action");
+        const char *debug = get_parameter(req, "debug");
+        if ((action || debug) && is_readonly(req)) {
+                send_error(req, res, SC_FORBIDDEN, "You do not have sufficient privileges to access this page");
+                return;
+        }
         if (action) {
-                if (is_readonly(req)) {
-                        send_error(req, res, SC_FORBIDDEN, "You do not have sufficient privileges to access this page");
-                        return;
-                }
                 if (IS(action, "validate")) {
                         Log_info("The Monit http server woke up on user request\n");
                         do_wakeupcall();
@@ -1311,7 +1312,6 @@ static void handle_runtime_action(HttpRequest req, HttpResponse res) {
                         return;
                 }
         } else {
-                const char *debug = get_parameter(req, "debug");
                 if (debug) {
                         Run.debug = IS(debug, "0") ? false : true;
                         Log_info("The debug mode %s on user request\n", Run.debug ? "enabled" : "disabled");
