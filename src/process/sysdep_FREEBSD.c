@@ -95,6 +95,18 @@ static long cpu_syst_old = 0;
 static long cpu_intr_old = 0;
 
 
+static void _getBootId(char *id, int size) {
+        unsigned char b[16];
+        size_t len = sizeof(b);
+        if (sysctlbyname("kern.boot_id", b, &len, NULL, 0) == 0 && len == sizeof(b)) {
+                snprintf(id, size, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+        } else {
+                *id = 0;
+                DEBUG("system statistic error -- cannot read the boot id\n");
+        }
+}
+
+
 /* ------------------------------------------------------------------ Public */
 
 
@@ -128,6 +140,7 @@ bool init_systeminfo_sysdep(void) {
         } else {
                 System_Info.booted = booted.tv_sec;
         }
+        _getBootId(System_Info.bootid, sizeof(System_Info.bootid));
 
         return true;
 }
