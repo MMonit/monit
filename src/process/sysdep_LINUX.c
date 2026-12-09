@@ -210,6 +210,16 @@ static time_t _getStartTime(void) {
 }
 
 
+static void _getBootId(char *id, int size) {
+        if (file_readProc(id, size, "sys/kernel/random/boot_id", -1, NULL)) {
+                Str_chomp(id);
+        } else {
+                *id = 0;
+                DEBUG("system statistic error -- cannot read the boot id\n");
+        }
+}
+
+
 // parse /proc/PID/stat
 static bool _parseProcPidStat(Proc_T proc) {
         char buf[8192];
@@ -590,6 +600,7 @@ bool init_systeminfo_sysdep(void) {
         }
 
         System_Info.booted = (long long)_getStartTime();
+        _getBootId(System_Info.bootid, sizeof(System_Info.bootid));
 
         return true;
 }

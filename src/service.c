@@ -33,6 +33,9 @@
 #include "state.h"
 #include "service.h"
 
+// libmonit
+#include "system/Time.h"
+
 
 /**
  * Implementation of the service helpers.
@@ -203,13 +206,14 @@ void Service_monitorSet(Service_T s) {
         if (s->monitor == Monitor_Not) {
                 s->monitor = Monitor_Init;
                 DEBUG("'%s' monitoring enabled\n", s->name);
-                State_dirty();
+                Service_statusChanged(s);
         }
 }
 
 
 void Service_monitorUnset(Service_T s) {
         assert(s);
+        bool changed = s->monitor != Monitor_Not || Service_hasErrors(s);
         if (s->monitor != Monitor_Not) {
                 s->monitor = Monitor_Not;
                 DEBUG("'%s' monitoring disabled\n", s->name);
@@ -219,6 +223,9 @@ void Service_monitorUnset(Service_T s) {
         if (s->every.type == Every_SkipCycles)
                 s->every.spec.cycle.counter = 0;
         memset(s->status, 0, sizeof(s->status));
+        s->restored.pending = false;
+        if (changed)
+                s->statusChanged = Time_now();
         if (s->eventlist)
                 gc_event(&s->eventlist);
         Service_resetInfo(s);
@@ -241,4 +248,27 @@ void Service_legacyStatus(Service_T s, EventClass_T *status, EventClass_T *hint)
         /* A class with both failed and changed members is reported as failed */
         *hint = changed & ~failed;
         *status = failed | changed;
+}
+
+
+void Service_statusChanged(Service_T s) {
+        assert(s);
+        s->statusChanged = Time_now();
+        State_dirty();
+}
+
+
+void Service_statusChecked(Service_T s) {
+        assert(s);
+        if (s->restored.pending) {
+                s->restored.pending = false;
+                if (memcmp(s->status, s->restored.status, sizeof(s->status)) == 0) {
+                        // The status has not changed since the previous run
+                        s->statusChanged = s->restored.changed;
+                        State_dirty();
+                }
+        }
+        // First status, or the status changed while Monit did not run
+        if (s->statusChanged == 0)
+                Service_statusChanged(s);
 }

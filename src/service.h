@@ -115,4 +115,19 @@ void Service_monitorUnset(Service_T s);
 void Service_legacyStatus(Service_T s, EventClass_T *status, EventClass_T *hint);
 
 
+/**
+ * Set the time of the last service status change to now
+ * @param s A Service_T object
+ */
+void Service_statusChanged(Service_T s);
+
+
+/**
+ * Called after the first check of the service: keep the status change time
+ * of the previous run if the status has not changed
+ * @param s A Service_T object
+ */
+void Service_statusChecked(Service_T s);
+
+
 #endif

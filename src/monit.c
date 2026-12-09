@@ -132,6 +132,7 @@ static void handle_urgent(int);            /* Signalhandler used at shutdown */
 
 struct Run_T Run = {
         .files.pidfile_lock = -1,
+        .downtime = -1,
         .ssl.version = -1,
         .ssl.verify = -1,
         .ssl.allowSelfSigned = -1,
@@ -656,7 +657,7 @@ reload:
                                         }
                                 }
                         } else {
-                                DEBUG("Monit delay %ds skipped -- the system boot time has not changed since last Monit start\n", Run.startdelay);
+                                DEBUG("Monit delay %ds skipped -- the system was not rebooted since last Monit start\n", Run.startdelay);
                         }
                 }
 

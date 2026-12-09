@@ -119,6 +119,8 @@ static void document_head(StringBuffer_T B, int V, const char *myip) {
                             Run.startdelay,
                             Run.system->name ? Run.system->name : "",
                             Run.files.control ? Run.files.control : "");
+        if (Run.downtime >= 0)
+                StringBuffer_append(B, "<downtime>%lld</downtime>", Run.downtime);
 
         if (Run.httpd.flags & Httpd_Net || Run.httpd.flags & Httpd_Unix) {
                 StringBuffer_append(B, "<httpd>");
@@ -241,6 +243,10 @@ static void status_service(Service_T S, StringBuffer_T B, int V) {
                         StringBuffer_append(B, "<event id=\"%d\" state=\"%d\"></event>", i, S->status[i]);
         }
         StringBuffer_append(B, "</errors>");
+        if (S->statusChanged > 0 && ! S->restored.pending) {
+                long long age = (long long)(Time_now() - S->statusChanged);
+                StringBuffer_append(B, "<status_age>%lld</status_age>", age > 0 ? age : 0LL);
+        }
         if (Service_hasStatus(S)) {
                 switch (S->type) {
                         case Service_System:

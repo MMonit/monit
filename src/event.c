@@ -311,6 +311,14 @@ static void _handleAction(Event_T E, Action_T A) {
 }
 
 
+static void _setStatus(Service_T S, Event_Type id, State_Type state) {
+        if (S->status[id] != state) {
+                S->status[id] = (unsigned char)state;
+                Service_statusChanged(S);
+        }
+}
+
+
 static void _handleEvent(Service_T S, Event_T E) {
         assert(E);
         assert(E->action);
@@ -343,7 +351,7 @@ static void _handleEvent(Service_T S, Event_T E) {
         if (E->state == State_Failed || E->state == State_Changed || lastSampleFailed /* error during State_Init or State_Succeeded with not enough X in 'for X cycles' */) {
                 if (! internalEvent) {
                         /* Record the error state of this event type on the service: failed or changed */
-                        S->status[E->id] = (E->state == State_Changed) ? State_Changed : State_Failed;
+                        _setStatus(S, E->id, (E->state == State_Changed) ? State_Changed : State_Failed);
                 }
                 if (E->state != State_Init && E->state != State_Succeeded) {
                         /* During the multi-error init phase, keep the error flag set but skip the action */
@@ -360,7 +368,7 @@ static void _handleEvent(Service_T S, Event_T E) {
                         }
                 }
                 if (! otherActive)
-                        S->status[E->id] = State_Succeeded;
+                        _setStatus(S, E->id, State_Succeeded);
                 if (E->state != State_Init) {
                         _handleAction(E, E->action->succeeded);
                 }

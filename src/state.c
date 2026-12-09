@@ -56,6 +56,7 @@
 
 // libmonit
 #include "util/Num.h"
+#include "system/Time.h"
 #include "exceptions/IOException.h"
 
 
@@ -85,8 +86,12 @@
  *
  *    5.) size, checksum, timestamp, permissions, link speed for the change observation test
  *
+ *    6.) service status and the time of its last change
+ *
+ *    7.) the time Monit was last alive
+ *
  * Data is stored in binary form in the statefile using the following format:
- *    <MAGIC><VERSION>{<SERVICE_STATE>}+
+ *    <MAGIC><VERSION><BOOT_TIME><BOOT_ID><ALIVE_TIME>{<SERVICE_STATE>}+
  *
  * When the persistent field needs to be added, update the State_Version along
  * with State_restore() and State_save(). The version allows to recognize the
@@ -109,8 +114,68 @@ typedef enum {
         StateVersion2,
         StateVersion3,
         StateVersion4,
-        StateVersionLatest = StateVersion4
+        StateVersion5,
+        StateVersionLatest = StateVersion5
 } State_Version;
+
+
+#define BOOTID_SIZE 40
+
+
+#define STATUS_SIZE 128
+typedef char status_fits_state_file[(Event_Last + 1 <= STATUS_SIZE) ? 1 : -1];
+
+
+#define ALIVE_OFFSET (sizeof(int32_t) + sizeof(int32_t) + sizeof(unsigned long long) + BOOTID_SIZE)
+#define ALIVE_INTERVAL 60
+
+
+/* Extended format version 5 */
+typedef struct mystate5 {
+        char               name[STRLEN];
+        uint32_t           type;
+        int32_t            monitor;
+        int32_t            nstart;
+        int32_t            ncycle;
+        int64_t            statusChanged;          /* Time of the last status change, 0 if not known */
+        unsigned char      status[STATUS_SIZE];    /* Per event type state */
+        union {
+                struct {
+                        unsigned long long atime;
+                        unsigned long long ctime;
+                        unsigned long long mtime;
+                        int32_t mode;
+                } directory;
+
+                struct {
+                        unsigned long long inode;
+                        unsigned long long readpos;
+                        unsigned long long size;
+                        unsigned long long atime;
+                        unsigned long long ctime;
+                        unsigned long long mtime;
+                        int32_t mode;
+                        MD_T hash;
+                } file;
+
+                struct {
+                        unsigned long long atime;
+                        unsigned long long ctime;
+                        unsigned long long mtime;
+                        int32_t mode;
+                } fifo;
+
+                struct {
+                        int32_t mode;
+                } filesystem;
+
+                struct {
+                        int32_t duplex;
+                        long long speed;
+                        //FIXME: when Link API is moved from libmonit to monit, save also link bytes in/out and packets in/out history, so the network statistics is not reset on each monit reload
+                } net;
+        } priv;
+} State5_T;
 
 
 /* Extended format version 4 */
@@ -153,7 +218,6 @@ typedef struct mystate4 {
                 struct {
                         int32_t duplex;
                         long long speed;
-                        //FIXME: when Link API is moved from libmonit to monit, save also link bytes in/out and packets in/out history, so the network statistics is not reset on each monit reload
                 } net;
         } priv;
 } State4_T;
@@ -232,7 +296,10 @@ typedef struct mystate0 {
 
 static int file = -1;
 static unsigned long long booted = 0ULL;
+static char bootid[BOOTID_SIZE];
 static bool _stateDirty = false;
+static bool _stateLatest = false;
+static int64_t _stateAlive = 0;
 
 
 /* ----------------------------------------------------------------- Private */
@@ -322,6 +389,81 @@ static void _updateLinkSpeed(Service_T S, int32_t duplex, long long speed) {
         for (LinkSpeed_T l = S->linkspeedlist; l; l = l->next) {
                 l->duplex = duplex;
                 l->speed = speed;
+        }
+}
+
+
+static void _updateStatus(Service_T S, const unsigned char *status, int64_t changed) {
+        if (State_reboot() || changed <= 0)
+                return;
+        if (S->monitor == Monitor_Not) {
+                S->statusChanged = (time_t)changed;
+        } else {
+                memcpy(S->restored.status, status, sizeof(S->restored.status));
+                S->restored.changed = (time_t)changed;
+                S->restored.pending = true;
+        }
+}
+
+
+static void _restoreV5(void) {
+        // System header
+        if (read(file, &booted, sizeof(booted)) != sizeof(booted)) {
+                THROW(IOException, "Unable to read system boot time");
+        }
+        if (read(file, bootid, sizeof(bootid)) != sizeof(bootid)) {
+                THROW(IOException, "Unable to read system boot id");
+        }
+        bootid[sizeof(bootid) - 1] = 0;
+        // Alive time
+        int64_t alive = 0;
+        if (read(file, &alive, sizeof(alive)) != sizeof(alive)) {
+                THROW(IOException, "Unable to read the time Monit was last alive");
+        }
+        if (alive > 0 && (int64_t)Run.incarnation >= alive)
+                Run.downtime = (long long)((int64_t)Run.incarnation - alive);
+        _stateLatest = true;
+        // Services state
+        State5_T state;
+        while (read(file, &state, sizeof(state)) == sizeof(state)) {
+                state.name[sizeof(state.name) - 1] = 0;
+                Service_T service = Service_get(state.name);
+                if (service && service->type == state.type) {
+                        _updateStart(service, state.nstart, state.ncycle);
+                        _updateMonitor(service, state.monitor);
+                        switch (service->type) {
+                                case Service_Directory:
+                                        _updatePermission(service, state.priv.directory.mode);
+                                        _updateTimestamp(service, state.priv.directory.atime, state.priv.directory.ctime, state.priv.directory.mtime);
+                                        break;
+
+                                case Service_Fifo:
+                                        _updatePermission(service, state.priv.fifo.mode);
+                                        _updateTimestamp(service, state.priv.fifo.atime, state.priv.fifo.ctime, state.priv.fifo.mtime);
+                                        break;
+
+                                case Service_File:
+                                        _updatePermission(service, state.priv.file.mode);
+                                        _updateTimestamp(service, state.priv.file.atime, state.priv.file.ctime, state.priv.file.mtime);
+                                        _updateFilePosition(service, state.priv.file.inode, state.priv.file.readpos);
+                                        _updateSize(service, state.priv.file.size);
+                                        _updateChecksum(service, state.priv.file.hash);
+                                        break;
+
+                                case Service_Filesystem:
+                                        _updatePermission(service, state.priv.filesystem.mode);
+                                        break;
+
+                                case Service_Net:
+                                        _updateLinkSpeed(service, state.priv.net.duplex, state.priv.net.speed);
+                                        break;
+
+                                default:
+                                        break;
+                        }
+                        _updateStatus(service, state.status, state.statusChanged);
+                        service->onrebootRestored = true;
+                }
         }
 }
 
@@ -506,8 +648,24 @@ static void _restoreV0(int services) {
 /* ------------------------------------------------------------------ Public */
 
 
+static void _alive(void) {
+        if (! _stateLatest) {
+                State_save();
+                return;
+        }
+        int64_t now = (int64_t)Time_now();
+        if (now - _stateAlive >= ALIVE_INTERVAL) {
+                if (pwrite(file, &now, sizeof(now), ALIVE_OFFSET) == sizeof(now))
+                        _stateAlive = now;
+                else
+                        Log_error("State file '%s': cannot write the time Monit is alive -- %s\n", Run.files.state, STRERROR);
+        }
+}
+
+
 bool State_open(void) {
         State_close();
+        _stateLatest = false;
         if ((file = open(Run.files.state, O_RDWR | O_CREAT, 0600)) == -1) {
                 Log_error("State file '%s': cannot open for write -- %s\n", Run.files.state, STRERROR);
                 return false;
@@ -541,21 +699,32 @@ void State_save(void) {
                         THROW(IOException, "Unable to write magic");
                 }
                 // Save always using the latest format version
-                int32_t version = StateVersion4;
+                int32_t version = StateVersionLatest;
                 if (write(file, &version, sizeof(version)) != sizeof(version)) {
                         THROW(IOException, "Unable to write format version");
                 }
                 if (write(file, &System_Info.booted, sizeof(System_Info.booted)) != sizeof(System_Info.booted)) {
                         THROW(IOException, "Unable to write system boot time");
                 }
+                char id[BOOTID_SIZE] = {};
+                snprintf(id, sizeof(id), "%s", System_Info.bootid);
+                if (write(file, id, sizeof(id)) != sizeof(id)) {
+                        THROW(IOException, "Unable to write system boot id");
+                }
+                int64_t alive = (int64_t)Time_now();
+                if (write(file, &alive, sizeof(alive)) != sizeof(alive)) {
+                        THROW(IOException, "Unable to write the time Monit is alive");
+                }
                 for (Service_T service = Service_List; service; service = service->next) {
-                        State4_T state;
+                        State5_T state;
                         memset(&state, 0, sizeof(state));
                         snprintf(state.name, sizeof(state.name), "%s", service->name);
                         state.type = service->type;
                         state.monitor = service->monitor & ~Monitor_Waiting;
                         state.nstart = service->nstart;
                         state.ncycle = service->ncycle;
+                        state.statusChanged = (int64_t)(service->restored.pending ? service->restored.changed : service->statusChanged);
+                        memcpy(state.status, service->restored.pending ? service->restored.status : service->status, sizeof(service->status));
                         switch (service->type) {
                                 case Service_Directory:
                                         state.priv.directory.atime = (unsigned long long)service->inf.directory->timestamp.access;
@@ -604,6 +773,8 @@ void State_save(void) {
                         THROW(IOException, "Unable to sync -- %s", STRERROR);
                 }
                 _stateDirty = false;
+                _stateLatest = true;
+                _stateAlive = alive;
         }
         ELSE
         {
@@ -621,11 +792,15 @@ void State_dirty(void) {
 void State_saveIfDirty(void) {
         if (_stateDirty) {
                 State_save();
+        } else {
+                _alive();
         }
 }
 
 
 void State_restore(void) {
+        /* Downtime is not known by default */
+        Run.downtime = -1;
         /* Ignore empty state file */
         if ((lseek(file, 0L, SEEK_END) == 0)) {
                 return;
@@ -661,6 +836,9 @@ void State_restore(void) {
                                 case StateVersion4:
                                         _restoreV4();
                                         break;
+                                case StateVersion5:
+                                        _restoreV5();
+                                        break;
                                 default:
                                         Log_warning("State file '%s': incompatible version %d\n", Run.files.state, version);
                                         break;
@@ -688,6 +866,11 @@ void State_restore(void) {
 
 
 bool State_reboot(void) {
-        return System_Info.booted == booted ? false : true;
+        // Use boot id if available
+        if (*System_Info.bootid && *bootid)
+                return Str_isByteEqual(System_Info.bootid, bootid) ? false : true;
+        // Fallback to boot time
+        long long difference = (long long)System_Info.booted - (long long)booted;
+        return (difference < -1 || difference > 1) ? true : false;
 }
 

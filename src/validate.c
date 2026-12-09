@@ -1741,8 +1741,11 @@ int validate(void) {
                         _checkTimeout(s); // Can disable monitoring => need to check s->monitor again
                         if (s->monitor) {
                                 State_Type state = s->check(s);
-                                if (state != State_Init && s->monitor != Monitor_Not) // The monitoring can be disabled by some matching rule in s->check so we have to check again before setting to Monitor_Yes
+                                if (state != State_Init && s->monitor != Monitor_Not) { // The monitoring can be disabled by some matching rule in s->check so we have to check again before setting to Monitor_Yes
+                                        if (s->monitor & Monitor_Init)
+                                                Service_statusChecked(s);
                                         s->monitor = Monitor_Yes;
+                                }
                                 if (state == State_Failed)
                                         errors++;
 

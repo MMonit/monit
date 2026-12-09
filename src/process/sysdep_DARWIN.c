@@ -114,6 +114,15 @@ void static _setOSInfo(void) {
 }
 
 
+static void _getBootId(char *id, int size) {
+        size_t len = size;
+        if (sysctlbyname("kern.bootsessionuuid", id, &len, NULL, 0) == -1) {
+                *id = 0;
+                DEBUG("system statistic error -- cannot read the boot id\n");
+        }
+}
+
+
 /* ------------------------------------------------------------------ Public */
 
 
@@ -147,6 +156,7 @@ bool init_systeminfo_sysdep(void) {
         } else {
                 System_Info.booted = booted.tv_sec;
         }
+        _getBootId(System_Info.bootid, sizeof(System_Info.bootid));
 
         return true;
 }
