@@ -656,7 +656,7 @@ reload:
                                         }
                                 }
                         } else {
-                                DEBUG("Monit delay %ds skipped -- the system boot time has not changed since last Monit start\n", Run.startdelay);
+                                DEBUG("Monit delay %ds skipped -- the system was not rebooted since last Monit start\n", Run.startdelay);
                         }
                 }
 

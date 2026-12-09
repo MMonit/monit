@@ -90,6 +90,9 @@ Fixed: The "waitlimit" of the apache-status protocol test compared the waiting w
 
 Fixed: Monit 6.1.0: A user with the read-only role in the Monit web interface could turn the debug mode on or off.
 
+Fixed: Linux: A restart of Monit could be taken for a system reboot: the "onreboot" mode and the "start delay"
+       may be applied and the service restart counters were reset.
+
 
 Version 6.1.0
 

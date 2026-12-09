@@ -86,7 +86,7 @@
  *    5.) size, checksum, timestamp, permissions, link speed for the change observation test
  *
  * Data is stored in binary form in the statefile using the following format:
- *    <MAGIC><VERSION>{<SERVICE_STATE>}+
+ *    <MAGIC><VERSION><BOOT_TIME><BOOT_ID>{<SERVICE_STATE>}+
  *
  * When the persistent field needs to be added, update the State_Version along
  * with State_restore() and State_save(). The version allows to recognize the
@@ -109,11 +109,15 @@ typedef enum {
         StateVersion2,
         StateVersion3,
         StateVersion4,
-        StateVersionLatest = StateVersion4
+        StateVersion5,
+        StateVersionLatest = StateVersion5
 } State_Version;
 
 
-/* Extended format version 4 */
+#define BOOTID_SIZE 40
+
+
+/* Extended format version 4. Version 5 has the same service state, it adds the boot id to the header */
 typedef struct mystate4 {
         char               name[STRLEN];
         uint32_t           type;
@@ -232,6 +236,7 @@ typedef struct mystate0 {
 
 static int file = -1;
 static unsigned long long booted = 0ULL;
+static char bootid[BOOTID_SIZE];
 static bool _stateDirty = false;
 
 
@@ -326,10 +331,16 @@ static void _updateLinkSpeed(Service_T S, int32_t duplex, long long speed) {
 }
 
 
-static void _restoreV4(void) {
+static void _restoreV4(State_Version version) {
         // System header
         if (read(file, &booted, sizeof(booted)) != sizeof(booted)) {
                 THROW(IOException, "Unable to read system boot time");
+        }
+        if (version >= StateVersion5) {
+                if (read(file, bootid, sizeof(bootid)) != sizeof(bootid)) {
+                        THROW(IOException, "Unable to read system boot id");
+                }
+                bootid[sizeof(bootid) - 1] = 0;
         }
         // Services state
         State4_T state;
@@ -541,12 +552,17 @@ void State_save(void) {
                         THROW(IOException, "Unable to write magic");
                 }
                 // Save always using the latest format version
-                int32_t version = StateVersion4;
+                int32_t version = StateVersionLatest;
                 if (write(file, &version, sizeof(version)) != sizeof(version)) {
                         THROW(IOException, "Unable to write format version");
                 }
                 if (write(file, &System_Info.booted, sizeof(System_Info.booted)) != sizeof(System_Info.booted)) {
                         THROW(IOException, "Unable to write system boot time");
+                }
+                char id[BOOTID_SIZE] = {};
+                snprintf(id, sizeof(id), "%s", System_Info.bootid);
+                if (write(file, id, sizeof(id)) != sizeof(id)) {
+                        THROW(IOException, "Unable to write system boot id");
                 }
                 for (Service_T service = Service_List; service; service = service->next) {
                         State4_T state;
@@ -659,7 +675,8 @@ void State_restore(void) {
                                         _restoreV3();
                                         break;
                                 case StateVersion4:
-                                        _restoreV4();
+                                case StateVersion5:
+                                        _restoreV4(version);
                                         break;
                                 default:
                                         Log_warning("State file '%s': incompatible version %d\n", Run.files.state, version);
@@ -688,6 +705,11 @@ void State_restore(void) {
 
 
 bool State_reboot(void) {
-        return System_Info.booted == booted ? false : true;
+        // Use boot id if available
+        if (*System_Info.bootid && *bootid)
+                return Str_isByteEqual(System_Info.bootid, bootid) ? false : true;
+        // Fallback to boot time
+        long long difference = (long long)System_Info.booted - (long long)booted;
+        return (difference < -1 || difference > 1) ? true : false;
 }
 
