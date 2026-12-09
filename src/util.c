@@ -429,7 +429,6 @@ void Util_printRunList(void) {
         printf(" %-18s =   stopTimeout:       %s\n", " ", Fmt_time2str(Run.limits.stopTimeout, (char[11]){}));
         printf(" %-18s =   startTimeout:      %s\n", " ", Fmt_time2str(Run.limits.startTimeout, (char[11]){}));
         printf(" %-18s =   restartTimeout:    %s\n", " ", Fmt_time2str(Run.limits.restartTimeout, (char[11]){}));
-        printf(" %-18s =   execTimeout:       %s\n", " ", Fmt_time2str(Run.limits.execTimeout, (char[11]){}));
         printf(" %-18s =   shutdownTimeout:   %s\n", " ", Fmt_time2str(Run.limits.shutdownTimeout, (char[11]){}));
         printf(" %-18s = }\n", " ");
         printf(" %-18s = %s\n", "On reboot", onReboot_Names[Run.onreboot]);
@@ -1442,8 +1441,6 @@ StringBuffer_T Util_printAction(Action_T A, StringBuffer_T buf) {
                         StringBuffer_append(buf, " as uid %d", C->uid);
                 if (C->has_gid)
                         StringBuffer_append(buf, " as gid %d", C->gid);
-                if (C->timeout)
-                        StringBuffer_append(buf, " timeout %d cycle(s)", C->timeout);
                 if (A->repeat)
                         StringBuffer_append(buf, " repeat every %d cycle(s)", A->repeat);
         }

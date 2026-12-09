@@ -330,6 +330,10 @@ string). An unquoted string is any whitespace-delimited token,
 containing characters and/or numbers. An unquoted string cannot
 contain a quote or any of the characters ! @ : % , ; ( ) { }.
 
+If you write the same option more than once in a statement or in a
+test, Monit uses the last one. If an option is only allowed once, 
+Monit reports an error if it appears a second time.
+
 On a semantic level, the control file consists of three types of
 entries:
 
@@ -1977,7 +1981,6 @@ Syntax:
    STOPTIMEOUT:       <number> <timeunit>
    STARTTIMEOUT:      <number> <timeunit>
    RESTARTTIMEOUT:    <number> <timeunit>
-   EXECTIMEOUT:       <number> <timeunit>
    SHUTDOWNTIMEOUT:   <number> <timeunit>
  }
 
@@ -1999,7 +2002,6 @@ Options legend:
  | stopTimeout       | service stop timeout                 | 30 s    |
  | startTimeout      | service start timeout                | 30 s    |
  | restartTimeout    | service restart timeout              | 30 s    |
- | execTimeout       | test action exec timeout             | nolimit |
  | shutdownTimeout   | shutdown timeout when Monit is PID 1 | 10 s    |
  ----------------------------------------------------------------------
 
@@ -2052,7 +2054,6 @@ or:
  EXEC "program"
  [[AS] UID <number | string>]
  [[AS] GID <number | string>]
- [[WITH] TIMEOUT <number> SECOND(S)]
  [REPEAT EVERY [<number>] CYCLE(S)]
 
 In each test you must select the action to be executed from this

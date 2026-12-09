@@ -90,6 +90,16 @@ Fixed: The "waitlimit" of the apache-status protocol test compared the waiting w
 
 Fixed: Monit 6.1.0: A user with the read-only role in the Monit web interface could turn the debug mode on or off.
 
+Fixed: A memory leak at each reload if the same option was written more than once in a test or in a
+       set-statement.
+
+Fixed: A second "address" option in "set httpd" is now an error. Monit used to warn and use the
+       last one.
+
+Changed: Removed documentation for the "timeout" option of an "exec" action and the "execTimeout" limit.
+         They no longer had any effect as Monit from version 5.35.0 starts an exec program detached. 
+         
+
 
 Version 6.1.0
 

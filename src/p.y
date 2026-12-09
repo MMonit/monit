@@ -934,13 +934,16 @@ logtoken        : LOG
                 ;
 
 seteventqueue   : SET EVENTQUEUE BASEDIR PATH {
+                        FREE(Run.eventlist_dir);
                         Run.eventlist_dir = $4;
                   }
                 | SET EVENTQUEUE BASEDIR PATH SLOT NUMBER {
+                        FREE(Run.eventlist_dir);
                         Run.eventlist_dir = $4;
                         Run.eventlist_slots = $6;
                   }
                 | SET EVENTQUEUE SLOT NUMBER {
+                        FREE(Run.eventlist_dir);
                         Run.eventlist_dir = Str_dup(MYEVENTLISTBASE);
                         Run.eventlist_slots = $4;
                   }
@@ -1192,6 +1195,7 @@ certmd5         : CERTMD5 STRING { // Backward compatibility
 
 setmailservers  : SET MAILSERVER mailserverlist nettimeout hostname {
                         Run.mailserver_timeout = $<number>4;
+                        FREE(Run.mail_hostname);
                         Run.mail_hostname = $<string>5;
                   }
                 ;
@@ -1241,9 +1245,11 @@ mailserveroptlist : /* EMPTY */
                   ;
 
 mailserveropt   : username {
+                        FREE(mailserverset.username);
                         mailserverset.username = $<string>1;
                   }
                 | password {
+                        FREE(mailserverset.password);
                         mailserverset.password = $<string>1;
                   }
                 | ssl
@@ -1325,6 +1331,7 @@ httpdport       : PORT NUMBER readonly {
 
 httpdsocket     : UNIXSOCKET PATH httpdsocketoptionlist {
                         Run.httpd.flags |= Httpd_Unix;
+                        FREE(Run.httpd.socket.unix.path);
                         Run.httpd.socket.unix.path = $2;
                   }
                 ;
@@ -1378,10 +1385,11 @@ signature       : sigenable  {
 
 bindaddress     : ADDRESS STRING {
                         if (Run.httpd.socket.net.address) {
-                                yywarning2("The 'address' option can be specified only once, the last value will be used");
-                                FREE(Run.httpd.socket.net.address);
+                                yyerror2("The statement has more than one 'address'");
+                                FREE($2);
+                        } else {
+                                Run.httpd.socket.net.address = $2;
                         }
-                        Run.httpd.socket.net.address = $2;
                   }
                 ;
 
@@ -2069,13 +2077,16 @@ websocketlist   : websocket
                 ;
 
 websocket       : ORIGIN STRING {
+                        FREE(portset.parameters.websocket.origin);
                         portset.parameters.websocket.origin = $<string>2;
                   }
                 | REQUEST PATH {
+                        FREE(portset.parameters.websocket.request);
                         portset.parameters.websocket.request = URL_ensureEscaped($2);
                         FREE($2);
                   }
                 | HOST STRING {
+                        FREE(portset.parameters.websocket.host);
                         portset.parameters.websocket.host = $<string>2;
                   }
                 | VERSIONOPT NUMBER {
@@ -2088,9 +2099,11 @@ smtplist        : /* EMPTY */
                 ;
 
 smtp            : username {
+                        FREE(portset.parameters.smtp.username);
                         portset.parameters.smtp.username = $<string>1;
                   }
                 | password {
+                        FREE(portset.parameters.smtp.password);
                         portset.parameters.smtp.password = $<string>1;
                   }
                 ;
@@ -2100,9 +2113,11 @@ mqttlist        : /* EMPTY */
                 ;
 
 mqtt            : username {
+                        FREE(portset.parameters.mqtt.username);
                         portset.parameters.mqtt.username = $<string>1;
                   }
                 | password {
+                        FREE(portset.parameters.mqtt.password);
                         portset.parameters.mqtt.password = $<string>1;
                   }
                 ;
@@ -2112,9 +2127,11 @@ mysqllist       : /* EMPTY */
                 ;
 
 mysql           : username {
+                        FREE(portset.parameters.mysql.username);
                         portset.parameters.mysql.username = $<string>1;
                   }
                 | password {
+                        FREE(portset.parameters.mysql.password);
                         portset.parameters.mysql.password = $<string>1;
                   }
                 | RSAKEY CHECKSUM checksumoperator STRING {
@@ -2136,12 +2153,15 @@ postgresqllist  : /* EMPTY */
                 ;
 
 postgresql      : username {
+                        FREE(portset.parameters.postgresql.username);
                         portset.parameters.postgresql.username = $<string>1;
                   }
                 | password {
+                        FREE(portset.parameters.postgresql.password);
                         portset.parameters.postgresql.password = $<string>1;
                   }
                 | database {
+                        FREE(portset.parameters.postgresql.database);
                         portset.parameters.postgresql.database = $<string>1;
                   }
                 ;
@@ -2151,12 +2171,15 @@ siplist         : /* EMPTY */
                 ;
 
 sip             : TARGET MAILADDR {
+                        FREE(portset.parameters.sip.target);
                         portset.parameters.sip.target = $2;
                   }
                 | TARGET ATWORD {
+                        FREE(portset.parameters.sip.target);
                         portset.parameters.sip.target = $2;
                   }
                 | TARGET STRING {
+                        FREE(portset.parameters.sip.target);
                         portset.parameters.sip.target = $2;
                   }
                 | MAXFORWARD NUMBER {
@@ -2169,9 +2192,11 @@ httplist        : /* EMPTY */
                 ;
 
 http            : username {
+                        FREE(portset.parameters.http.username);
                         portset.parameters.http.username = $<string>1;
                   }
                 | password {
+                        FREE(portset.parameters.http.password);
                         portset.parameters.http.password = $<string>1;
                   }
                 | request
@@ -2255,6 +2280,7 @@ radiuslist      : /* EMPTY */
                 ;
 
 radius          : secret {
+                        FREE(portset.parameters.radius.secret);
                         portset.parameters.radius.secret = $<string>1;
                   }
                 ;
@@ -2264,12 +2290,15 @@ apache_stat_list: apache_stat
                 ;
 
 apache_stat     : username {
+                        FREE(portset.parameters.apachestatus.username);
                         portset.parameters.apachestatus.username = $<string>1;
                   }
                 | password {
+                        FREE(portset.parameters.apachestatus.password);
                         portset.parameters.apachestatus.password = $<string>1;
                   }
                 | PATHTOK PATH {
+                        FREE(portset.parameters.apachestatus.path);
                         portset.parameters.apachestatus.path = URL_ensureEscaped($2);
                         FREE($2);
                   }
@@ -4051,6 +4080,7 @@ static bool _parseOutgoingAddress(char *ip, Outgoing_T *outgoing) {
         struct addrinfo *result, hints = {.ai_flags = AI_NUMERICHOST};
         int status = getaddrinfo(ip, NULL, &hints, &result);
         if (status == 0) {
+                FREE(outgoing->ip);
                 outgoing->ip = ip;
                 outgoing->addrlen = result->ai_addrlen;
                 memcpy(&(outgoing->addr), result->ai_addr, result->ai_addrlen);
@@ -6127,15 +6157,23 @@ static void _setPEM(char **store, char *path, const char *description, bool isFi
 
 static void _setSSLOptions(SslOptions_T options) {
         options->allowSelfSigned = sslset.allowSelfSigned;
+        FREE(options->CACertificateFile);
         options->CACertificateFile = sslset.CACertificateFile;
+        FREE(options->CACertificatePath);
         options->CACertificatePath = sslset.CACertificatePath;
+        FREE(options->checksum);
         options->checksum = sslset.checksum;
         options->checksumType = sslset.checksumType;
+        FREE(options->ciphers);
         options->ciphers = sslset.ciphers;
+        FREE(options->clientpemfile);
         options->clientpemfile = sslset.clientpemfile;
         options->flags = sslset.flags;
+        FREE(options->pemfile);
         options->pemfile = sslset.pemfile;
+        FREE(options->pemchain);
         options->pemchain = sslset.pemchain;
+        FREE(options->pemkey);
         options->pemkey = sslset.pemkey;
         options->verify = sslset.verify;
         options->version = sslset.version;
