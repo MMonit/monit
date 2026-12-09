@@ -62,7 +62,7 @@ void State_dirty(void);
 
 
 /**
- * Save the state if dirty
+ * Save the state if dirty, otherwise update the alive time in the state file
  */
 void State_saveIfDirty(void);
 

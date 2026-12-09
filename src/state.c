@@ -56,6 +56,7 @@
 
 // libmonit
 #include "util/Num.h"
+#include "system/Time.h"
 #include "exceptions/IOException.h"
 
 
@@ -87,8 +88,10 @@
  *
  *    6.) service status and the time of its last change
  *
+ *    7.) the time Monit was last alive
+ *
  * Data is stored in binary form in the statefile using the following format:
- *    <MAGIC><VERSION><BOOT_TIME><BOOT_ID>{<SERVICE_STATE>}+
+ *    <MAGIC><VERSION><BOOT_TIME><BOOT_ID><ALIVE_TIME>{<SERVICE_STATE>}+
  *
  * When the persistent field needs to be added, update the State_Version along
  * with State_restore() and State_save(). The version allows to recognize the
@@ -121,6 +124,10 @@ typedef enum {
 
 #define STATUS_SIZE 128
 typedef char status_fits_state_file[(Event_Last + 1 <= STATUS_SIZE) ? 1 : -1];
+
+
+#define ALIVE_OFFSET (sizeof(int32_t) + sizeof(int32_t) + sizeof(unsigned long long) + BOOTID_SIZE)
+#define ALIVE_INTERVAL 60
 
 
 /* Extended format version 5 */
@@ -291,6 +298,8 @@ static int file = -1;
 static unsigned long long booted = 0ULL;
 static char bootid[BOOTID_SIZE];
 static bool _stateDirty = false;
+static bool _stateLatest = false;
+static int64_t _stateAlive = 0;
 
 
 /* ----------------------------------------------------------------- Private */
@@ -406,6 +415,14 @@ static void _restoreV5(void) {
                 THROW(IOException, "Unable to read system boot id");
         }
         bootid[sizeof(bootid) - 1] = 0;
+        // Alive time
+        int64_t alive = 0;
+        if (read(file, &alive, sizeof(alive)) != sizeof(alive)) {
+                THROW(IOException, "Unable to read the time Monit was last alive");
+        }
+        if (alive > 0 && (int64_t)Run.incarnation >= alive)
+                Run.downtime = (long long)((int64_t)Run.incarnation - alive);
+        _stateLatest = true;
         // Services state
         State5_T state;
         while (read(file, &state, sizeof(state)) == sizeof(state)) {
@@ -631,8 +648,24 @@ static void _restoreV0(int services) {
 /* ------------------------------------------------------------------ Public */
 
 
+static void _alive(void) {
+        if (! _stateLatest) {
+                State_save();
+                return;
+        }
+        int64_t now = (int64_t)Time_now();
+        if (now - _stateAlive >= ALIVE_INTERVAL) {
+                if (pwrite(file, &now, sizeof(now), ALIVE_OFFSET) == sizeof(now))
+                        _stateAlive = now;
+                else
+                        Log_error("State file '%s': cannot write the time Monit is alive -- %s\n", Run.files.state, STRERROR);
+        }
+}
+
+
 bool State_open(void) {
         State_close();
+        _stateLatest = false;
         if ((file = open(Run.files.state, O_RDWR | O_CREAT, 0600)) == -1) {
                 Log_error("State file '%s': cannot open for write -- %s\n", Run.files.state, STRERROR);
                 return false;
@@ -677,6 +710,10 @@ void State_save(void) {
                 snprintf(id, sizeof(id), "%s", System_Info.bootid);
                 if (write(file, id, sizeof(id)) != sizeof(id)) {
                         THROW(IOException, "Unable to write system boot id");
+                }
+                int64_t alive = (int64_t)Time_now();
+                if (write(file, &alive, sizeof(alive)) != sizeof(alive)) {
+                        THROW(IOException, "Unable to write the time Monit is alive");
                 }
                 for (Service_T service = Service_List; service; service = service->next) {
                         State5_T state;
@@ -736,6 +773,8 @@ void State_save(void) {
                         THROW(IOException, "Unable to sync -- %s", STRERROR);
                 }
                 _stateDirty = false;
+                _stateLatest = true;
+                _stateAlive = alive;
         }
         ELSE
         {
@@ -753,11 +792,15 @@ void State_dirty(void) {
 void State_saveIfDirty(void) {
         if (_stateDirty) {
                 State_save();
+        } else {
+                _alive();
         }
 }
 
 
 void State_restore(void) {
+        /* Downtime is not known by default */
+        Run.downtime = -1;
         /* Ignore empty state file */
         if ((lseek(file, 0L, SEEK_END) == 0)) {
                 return;

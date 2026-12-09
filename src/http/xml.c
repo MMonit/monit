@@ -119,6 +119,8 @@ static void document_head(StringBuffer_T B, int V, const char *myip) {
                             Run.startdelay,
                             Run.system->name ? Run.system->name : "",
                             Run.files.control ? Run.files.control : "");
+        if (Run.downtime >= 0)
+                StringBuffer_append(B, "<downtime>%lld</downtime>", Run.downtime);
 
         if (Run.httpd.flags & Httpd_Net || Run.httpd.flags & Httpd_Unix) {
                 StringBuffer_append(B, "<httpd>");

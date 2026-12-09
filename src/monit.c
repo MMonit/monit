@@ -132,6 +132,7 @@ static void handle_urgent(int);            /* Signalhandler used at shutdown */
 
 struct Run_T Run = {
         .files.pidfile_lock = -1,
+        .downtime = -1,
         .ssl.version = -1,
         .ssl.verify = -1,
         .ssl.allowSelfSigned = -1,
