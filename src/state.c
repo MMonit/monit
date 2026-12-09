@@ -85,6 +85,8 @@
  *
  *    5.) size, checksum, timestamp, permissions, link speed for the change observation test
  *
+ *    6.) service status and the time of its last change
+ *
  * Data is stored in binary form in the statefile using the following format:
  *    <MAGIC><VERSION><BOOT_TIME><BOOT_ID>{<SERVICE_STATE>}+
  *
@@ -117,7 +119,59 @@ typedef enum {
 #define BOOTID_SIZE 40
 
 
-/* Extended format version 4. Version 5 has the same service state, it adds the boot id to the header */
+#define STATUS_SIZE 128
+typedef char status_fits_state_file[(Event_Last + 1 <= STATUS_SIZE) ? 1 : -1];
+
+
+/* Extended format version 5 */
+typedef struct mystate5 {
+        char               name[STRLEN];
+        uint32_t           type;
+        int32_t            monitor;
+        int32_t            nstart;
+        int32_t            ncycle;
+        int64_t            statusChanged;          /* Time of the last status change, 0 if not known */
+        unsigned char      status[STATUS_SIZE];    /* Per event type state */
+        union {
+                struct {
+                        unsigned long long atime;
+                        unsigned long long ctime;
+                        unsigned long long mtime;
+                        int32_t mode;
+                } directory;
+
+                struct {
+                        unsigned long long inode;
+                        unsigned long long readpos;
+                        unsigned long long size;
+                        unsigned long long atime;
+                        unsigned long long ctime;
+                        unsigned long long mtime;
+                        int32_t mode;
+                        MD_T hash;
+                } file;
+
+                struct {
+                        unsigned long long atime;
+                        unsigned long long ctime;
+                        unsigned long long mtime;
+                        int32_t mode;
+                } fifo;
+
+                struct {
+                        int32_t mode;
+                } filesystem;
+
+                struct {
+                        int32_t duplex;
+                        long long speed;
+                        //FIXME: when Link API is moved from libmonit to monit, save also link bytes in/out and packets in/out history, so the network statistics is not reset on each monit reload
+                } net;
+        } priv;
+} State5_T;
+
+
+/* Extended format version 4 */
 typedef struct mystate4 {
         char               name[STRLEN];
         uint32_t           type;
@@ -157,7 +211,6 @@ typedef struct mystate4 {
                 struct {
                         int32_t duplex;
                         long long speed;
-                        //FIXME: when Link API is moved from libmonit to monit, save also link bytes in/out and packets in/out history, so the network statistics is not reset on each monit reload
                 } net;
         } priv;
 } State4_T;
@@ -331,16 +384,77 @@ static void _updateLinkSpeed(Service_T S, int32_t duplex, long long speed) {
 }
 
 
-static void _restoreV4(State_Version version) {
+static void _updateStatus(Service_T S, const unsigned char *status, int64_t changed) {
+        if (State_reboot() || changed <= 0)
+                return;
+        if (S->monitor == Monitor_Not) {
+                S->statusChanged = (time_t)changed;
+        } else {
+                memcpy(S->restored.status, status, sizeof(S->restored.status));
+                S->restored.changed = (time_t)changed;
+                S->restored.pending = true;
+        }
+}
+
+
+static void _restoreV5(void) {
         // System header
         if (read(file, &booted, sizeof(booted)) != sizeof(booted)) {
                 THROW(IOException, "Unable to read system boot time");
         }
-        if (version >= StateVersion5) {
-                if (read(file, bootid, sizeof(bootid)) != sizeof(bootid)) {
-                        THROW(IOException, "Unable to read system boot id");
+        if (read(file, bootid, sizeof(bootid)) != sizeof(bootid)) {
+                THROW(IOException, "Unable to read system boot id");
+        }
+        bootid[sizeof(bootid) - 1] = 0;
+        // Services state
+        State5_T state;
+        while (read(file, &state, sizeof(state)) == sizeof(state)) {
+                state.name[sizeof(state.name) - 1] = 0;
+                Service_T service = Service_get(state.name);
+                if (service && service->type == state.type) {
+                        _updateStart(service, state.nstart, state.ncycle);
+                        _updateMonitor(service, state.monitor);
+                        switch (service->type) {
+                                case Service_Directory:
+                                        _updatePermission(service, state.priv.directory.mode);
+                                        _updateTimestamp(service, state.priv.directory.atime, state.priv.directory.ctime, state.priv.directory.mtime);
+                                        break;
+
+                                case Service_Fifo:
+                                        _updatePermission(service, state.priv.fifo.mode);
+                                        _updateTimestamp(service, state.priv.fifo.atime, state.priv.fifo.ctime, state.priv.fifo.mtime);
+                                        break;
+
+                                case Service_File:
+                                        _updatePermission(service, state.priv.file.mode);
+                                        _updateTimestamp(service, state.priv.file.atime, state.priv.file.ctime, state.priv.file.mtime);
+                                        _updateFilePosition(service, state.priv.file.inode, state.priv.file.readpos);
+                                        _updateSize(service, state.priv.file.size);
+                                        _updateChecksum(service, state.priv.file.hash);
+                                        break;
+
+                                case Service_Filesystem:
+                                        _updatePermission(service, state.priv.filesystem.mode);
+                                        break;
+
+                                case Service_Net:
+                                        _updateLinkSpeed(service, state.priv.net.duplex, state.priv.net.speed);
+                                        break;
+
+                                default:
+                                        break;
+                        }
+                        _updateStatus(service, state.status, state.statusChanged);
+                        service->onrebootRestored = true;
                 }
-                bootid[sizeof(bootid) - 1] = 0;
+        }
+}
+
+
+static void _restoreV4(void) {
+        // System header
+        if (read(file, &booted, sizeof(booted)) != sizeof(booted)) {
+                THROW(IOException, "Unable to read system boot time");
         }
         // Services state
         State4_T state;
@@ -565,13 +679,15 @@ void State_save(void) {
                         THROW(IOException, "Unable to write system boot id");
                 }
                 for (Service_T service = Service_List; service; service = service->next) {
-                        State4_T state;
+                        State5_T state;
                         memset(&state, 0, sizeof(state));
                         snprintf(state.name, sizeof(state.name), "%s", service->name);
                         state.type = service->type;
                         state.monitor = service->monitor & ~Monitor_Waiting;
                         state.nstart = service->nstart;
                         state.ncycle = service->ncycle;
+                        state.statusChanged = (int64_t)(service->restored.pending ? service->restored.changed : service->statusChanged);
+                        memcpy(state.status, service->restored.pending ? service->restored.status : service->status, sizeof(service->status));
                         switch (service->type) {
                                 case Service_Directory:
                                         state.priv.directory.atime = (unsigned long long)service->inf.directory->timestamp.access;
@@ -675,8 +791,10 @@ void State_restore(void) {
                                         _restoreV3();
                                         break;
                                 case StateVersion4:
+                                        _restoreV4();
+                                        break;
                                 case StateVersion5:
-                                        _restoreV4(version);
+                                        _restoreV5();
                                         break;
                                 default:
                                         Log_warning("State file '%s': incompatible version %d\n", Run.files.state, version);

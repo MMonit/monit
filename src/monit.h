@@ -1330,6 +1330,12 @@ typedef struct Service_T {
 
         /** Runtime parameters */
         unsigned char      status[Event_Last + 1]; /**< Per event type error state (State_Succeeded/State_Failed/State_Changed) */
+        time_t             statusChanged; /**< Time of the last status change, 0 if not known */
+        struct {
+                bool pending;                     /**< Waiting for the first check */
+                time_t changed;                /**< Time of the last status change */
+                unsigned char status[Event_Last + 1];    /**< Per event type state */
+        } restored;
         union Info_T       inf;                          /**< Service check result */
         struct timeval     collected;                /**< When were data collected */ 
 

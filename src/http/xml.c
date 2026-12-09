@@ -241,6 +241,10 @@ static void status_service(Service_T S, StringBuffer_T B, int V) {
                         StringBuffer_append(B, "<event id=\"%d\" state=\"%d\"></event>", i, S->status[i]);
         }
         StringBuffer_append(B, "</errors>");
+        if (S->statusChanged > 0 && ! S->restored.pending) {
+                long long age = (long long)(Time_now() - S->statusChanged);
+                StringBuffer_append(B, "<status_age>%lld</status_age>", age > 0 ? age : 0LL);
+        }
         if (Service_hasStatus(S)) {
                 switch (S->type) {
                         case Service_System:
