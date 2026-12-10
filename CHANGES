@@ -4,6 +4,10 @@
 
 Version 6.2.0
 
+New: The "set alert", "alert" and "noalert" statements take a list of mail addresses with a comma between them,
+     for example "set alert foo@bar, admin@bar only on { timeout }". Each address gets the event filter, the
+     mail-format and the reminder of the statement.
+     
 Changed: The Monit web interface now sends a stricter Content-Security-Policy header. It tells the browser to
          run no script in a Monit page and to load nothing from other sites.
 

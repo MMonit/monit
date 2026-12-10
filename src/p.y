@@ -249,7 +249,8 @@ static Digest_Type digesttype = Digest_Cleartext;
 static void  preparse(void);
 static void  postparse(void);
 static bool _parseOutgoingAddress(char *ip, Outgoing_T *outgoing);
-static void  addmail(char *, Mail_T, Mail_T *);
+static Mail_T addrecipient(Mail_T, char *);
+static void  addmail(Mail_T, Mail_T, Mail_T *);
 static Service_T createservice(Service_Type, char *, char *, State_Type (*)(Service_T));
 static void  addservice(Service_T);
 static void  adddependant(char *);
@@ -385,6 +386,7 @@ int yydebug = 1;
 %union {
         URL_T     url;
         Address_T address;
+        Mail_T    mail;
         float     real;
         int       number;
         int64_t   number64;
@@ -688,14 +690,14 @@ optprogram      : start
 
 setalert        : SET alertmail formatlist reminder {
                         EventSet_setAll(&mailset.events);
-                        addmail($<string>2, &mailset, &Run.maillist);
+                        addmail($<mail>2, &mailset, &Run.maillist);
                   }
                 | SET alertmail '{' eventoptionlist '}' formatlist reminder {
-                        addmail($<string>2, &mailset, &Run.maillist);
+                        addmail($<mail>2, &mailset, &Run.maillist);
                   }
                 | SET alertmail NOT '{' eventoptionlist '}' formatlist reminder {
                         EventSet_negate(&mailset.events);
-                        addmail($<string>2, &mailset, &Run.maillist);
+                        addmail($<mail>2, &mailset, &Run.maillist);
                   }
                 ;
 
@@ -2515,24 +2517,28 @@ urloperator     : EQUAL    { $<number>$ = Operator_Equal; }
 
 alert           : alertmail formatlist reminder {
                         EventSet_setAll(&mailset.events);
-                        addmail($<string>1, &mailset, &current->maillist);
+                        addmail($<mail>1, &mailset, &current->maillist);
                   }
                 | alertmail '{' eventoptionlist '}' formatlist reminder {
-                        addmail($<string>1, &mailset, &current->maillist);
+                        addmail($<mail>1, &mailset, &current->maillist);
                   }
                 | alertmail NOT '{' eventoptionlist '}' formatlist reminder {
                         EventSet_negate(&mailset.events);
-                        addmail($<string>1, &mailset, &current->maillist);
+                        addmail($<mail>1, &mailset, &current->maillist);
                   }
                 | noalertmail {
-                        addmail($<string>1, &mailset, &current->maillist);
+                        addmail($<mail>1, &mailset, &current->maillist);
                   }
                 ;
 
-alertmail       : ALERT MAILADDR { $<string>$ = $2; }
+alertmail       : ALERT recipients { $<mail>$ = $<mail>2; }
                 ;
 
-noalertmail     : NOALERT MAILADDR { $<string>$ = $2; }
+noalertmail     : NOALERT recipients { $<mail>$ = $<mail>2; }
+                ;
+
+recipients      : MAILADDR { $<mail>$ = addrecipient(NULL, $1); }
+                | recipients ',' MAILADDR { $<mail>$ = addrecipient($<mail>1, $3); }
                 ;
 
 eventoptionlist : eventoption optcomma
@@ -4350,26 +4356,50 @@ static void adddependant(char *dependant) {
 
 
 /*
- * Add the given mailaddress with the appropriate alert notification
- * values and mail attributes to the given mailinglist.
+ * Add the address to the recipients of an alert statement, the last one first
  */
-static void addmail(char *mailto, Mail_T f, Mail_T *l) {
+static Mail_T addrecipient(Mail_T recipients, char *address) {
         Mail_T m;
-
-        assert(mailto);
-
+        for (m = recipients; m; m = m->next) {
+                if (IS(m->to, address)) {
+                        yyerror2("The statement has the address '%s' more than once", address);
+                        FREE(address);
+                        return recipients;
+                }
+        }
         NEW(m);
-        m->to       = mailto;
-        m->from     = f->from;
-        m->replyto  = f->replyto;
-        m->subject  = f->subject;
-        m->message  = f->message;
-        m->events   = f->events;
-        m->reminder = f->reminder;
+        m->to = address;
+        m->next = recipients;
+        return m;
+}
 
-        m->next = *l;
-        *l = m;
 
+/*
+ * Give each recipient a copy of the statement's events, reminder and mail
+ * format, and add them to the given mailinglist.
+ */
+static void addmail(Mail_T recipients, Mail_T f, Mail_T *l) {
+        assert(recipients);
+
+        Mail_T last = NULL;
+        for (Mail_T m = recipients; m; m = m->next) {
+                m->from     = f->from ? Address_copy(f->from) : NULL;
+                m->replyto  = f->replyto ? Address_copy(f->replyto) : NULL;
+                m->subject  = Str_dup(f->subject);
+                m->message  = Str_dup(f->message);
+                m->events   = f->events;
+                m->reminder = f->reminder;
+                last = m;
+        }
+        last->next = *l;
+        *l = recipients;
+
+        if (f->from)
+                Address_free(&f->from);
+        if (f->replyto)
+                Address_free(&f->replyto);
+        FREE(f->subject);
+        FREE(f->message);
         reset_mailset();
 }
 

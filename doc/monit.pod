@@ -1197,7 +1197,8 @@ alert statement: global and local.
 
 Global syntax:
 
- SET ALERT mail-address [[NOT] {event, ...}] [REMINDER cycles]
+ SET ALERT mail-address [, mail-address ...] [[NOT] {event, ...}]
+ [REMINDER cycles]
 
 Example:
 
@@ -1206,13 +1207,20 @@ Example:
 will send a default email to the address foo@bar whenever any event
 occurs on any service.
 
-If you want to send alert messages to more email addresses, add a
-C<set alert 'email'> statement for each address.
+To send alert messages to more than one address, list the addresses
+with a comma between them:
+
+ set alert foo@bar, admin@bar, security@bar
+
+The addresses of one statement share its event filter, mail-format
+and reminder. Write a C<set alert> statement of its own for an
+address that needs other settings.
 
 It is also possible to use the local alert statement in the context of
 a service check to enable alert for the given service only:
 
- ALERT mail-address [[NOT] {event, ...}] [REMINDER cycles]
+  ALERT mail-address [, mail-address ...] [[NOT] {event, ...}]
+  [REMINDER cycles]
 
 Local alert example:
 
@@ -1376,7 +1384,7 @@ use:
 To suppress alerts for some user and service, add the C<noalert>
 statement in the context of a service check.
 
- NOALERT mail-address
+  NOALERT mail-address [, mail-address ...]
 
 Example (send all alerts to foo@bar except for service p3):
 
