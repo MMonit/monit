@@ -436,7 +436,7 @@ Sigfunc *signal(int signo, Sigfunc * func);
 /** ------------------------------------------------- General purpose macros */
 
 
-#define IS(a,b)  ((a && b) ? Str_isEqual(a, b) : false)
+#define IS(a, b) Str_isEqual((a), (b))
 #define DEBUG Log_debug
 #define FLAG(x, y) (x & y) == y
 #define NVLSTR(x) (x ? x : "")
