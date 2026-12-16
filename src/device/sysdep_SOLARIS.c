@@ -254,10 +254,10 @@ static bool _setDevice(Info_T inf, const char *path, bool (*compare)(const char 
                                                                 if (IS(path, special)) {
                                                                         if (IS(inf->filesystem->object.module, "cmdk")) {
                                                                                 // the "common disk driver" has no "partition" iostat class, only whole "disk" (at least on Solaris 10)
-                                                                                snprintf(inf->filesystem->object.key, sizeof(inf->filesystem->object.key), "%s%d", inf->filesystem->object.module, inf->filesystem->object.instance);
+                                                                                snprintf(inf->filesystem->object.key, sizeof(inf->filesystem->object.key), "%.255s%d", inf->filesystem->object.module, inf->filesystem->object.instance);
                                                                         } else {
                                                                                 // use partition for other drivers
-                                                                                snprintf(inf->filesystem->object.key, sizeof(inf->filesystem->object.key), "%s%d,%c", inf->filesystem->object.module, inf->filesystem->object.instance, inf->filesystem->object.partition);
+                                                                                snprintf(inf->filesystem->object.key, sizeof(inf->filesystem->object.key), "%.255s%d,%c", inf->filesystem->object.module, inf->filesystem->object.instance, inf->filesystem->object.partition);
                                                                         }
                                                                         inf->filesystem->object.getDiskActivity = _getKstatDiskActivity;
                                                                         rv = true;
