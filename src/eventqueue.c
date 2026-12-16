@@ -465,7 +465,9 @@ void EventQueue_process(void) {
                         if (! service)
                                 goto error4;
                         if (! (e->source = Service_get(service))) {
-                                Log_error("Aborting queued event '%s' - service %s not found in monit configuration\n", file_name, service);
+                                Log_warning("Removing queued event '%s' - service %s not found in monit configuration\n", file_name, service);
+                                if (unlink(file_name) < 0)
+                                        Log_error("Failed to remove queued event file '%s' -- %s\n", file_name, STRERROR);
                                 FREE(service);
                                 goto error4;
                         }
