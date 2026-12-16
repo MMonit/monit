@@ -100,6 +100,9 @@ Fixed: A restart of Monit could be taken for a system reboot: the "onreboot" mod
 Changed: Removed documentation for the "timeout" option of an "exec" action and the "execTimeout" limit.
          They no longer had any effect as Monit from version 5.35.0 starts an exec program detached. 
          
+Fixed: A queued event for a service that was removed from monitrc stayed in the event queue and Monit logged
+       "Aborting queued event ... not found in monit configuration" for it in every cycle.
+
 
 Version 6.1.0
 
