@@ -70,7 +70,7 @@ typedef struct T *T;
  * @exception AssertException if the program given in path does not exist.
  * @return A Command object
  */
-#define Command_new(path, ...) _Command_new((path), ##__VA_ARGS__, NULL)
+#define Command_new(path, ...) _Command_new((path), ##__VA_ARGS__, (char *)NULL)
 /** Internal function. Use Command_new() */
 T _Command_new(const char *path, ...) __attribute__((sentinel));
 
